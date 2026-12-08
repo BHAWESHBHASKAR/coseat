@@ -28,6 +28,9 @@ InputKind = Literal["click", "key", "scroll", "move"]
 OnInput = Callable[[Who, InputKind, "tuple[int, int] | None"], None]
 MouseKind = Literal["move", "down", "up", "drag"]
 Button = Literal["left", "right", "middle"]
+Rect = tuple[float, float, float, float]  # x, y, width, height in virtual-desktop points
+AXActionName = Literal["press", "set_value", "focus", "select", "show_menu"]
+AXAction = AXActionName | tuple[Literal["set_value"], str]
 
 # Portable key names. Backends map these to native codes. Single printable characters
 # ("a", "1", "/", ...) are also valid and mean "the key that produces this character on the
@@ -67,6 +70,56 @@ class Capabilities:
 
 class BackendError(RuntimeError):
     """An action could not be performed (permission missing, app not found, ...)."""
+
+
+class StaleRefError(BackendError):
+    code = "stale_ref"
+
+    def __init__(self, element_id: str) -> None:
+        super().__init__(f"stale ref {element_id!r}; call see again")
+
+
+@dataclass(frozen=True)
+class Element:
+    id: str
+    role: str
+    name: str
+    value: str | int | float | bool | None
+    bounds: Rect | None
+    enabled: bool
+    focused: bool
+    window: str | None
+    actions: frozenset[AXActionName] = frozenset()
+    secure: bool = False
+
+
+@runtime_checkable
+class AccessibilityBackend(Protocol):
+    """Optional extension to Backend. Element IDs belong to the latest AX observation."""
+
+    def ax_tree(self, window: str | None = None, max_nodes: int = 300) -> list[Element]: ...
+
+    def ax_find(self, query: str, role: str | None = None, limit: int = 20) -> list[Element]: ...
+
+    def ax_perform(self, element_id: str, action: AXAction) -> None: ...
+
+    def secure_regions(self, display_id: str) -> list[Rect]: ...
+
+
+class AccessibilityUnavailable:
+    """Default optional methods for backends without native accessibility."""
+
+    def ax_tree(self, window: str | None = None, max_nodes: int = 300) -> list[Element]:
+        raise BackendError("accessibility unavailable")
+
+    def ax_find(self, query: str, role: str | None = None, limit: int = 20) -> list[Element]:
+        raise BackendError("accessibility unavailable")
+
+    def ax_perform(self, element_id: str, action: AXAction) -> None:
+        raise BackendError("accessibility unavailable")
+
+    def secure_regions(self, display_id: str) -> list[Rect]:
+        raise BackendError("accessibility unavailable")
 
 
 @runtime_checkable

@@ -19,6 +19,7 @@ from typing import Literal
 from PIL import Image
 
 from .base import (
+    AccessibilityUnavailable,
     MOD_ALIASES, MODIFIERS, BackendError, Button, Capabilities, Display,
     InputKind, MouseKind, OnInput, Who,
 )
@@ -573,7 +574,7 @@ class _InputMonitor:
                 u.UnregisterClassW(class_name, instance)
 
 
-class WindowsBackend:
+class WindowsBackend(AccessibilityUnavailable):
     """Backend implementation; DLLs are loaded lazily on Windows."""
 
     name = "windows"

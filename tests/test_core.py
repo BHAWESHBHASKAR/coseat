@@ -449,6 +449,7 @@ runpy.run_path({str(root / "server.py")!r}, run_name="__main__")
                 assert set(schemas) == {
                     "screenshot", "zoom", "click", "move_mouse", "drag", "scroll", "key", "type_text",
                     "open_app", "get_context", "wait_for_user", "wait", "status",
+                    "see", "act",
                 }
                 assert "display" in schemas["screenshot"]["properties"]
                 assert "display" not in schemas["screenshot"].get("required", [])
@@ -458,6 +459,10 @@ runpy.run_path({str(root / "server.py")!r}, run_name="__main__")
                 assert not shot.isError and [part.type for part in shot.content] == ["image", "text"]
                 zoom = await session.call_tool("zoom", {"x": 2, "y": 2, "width": 16, "height": 16})
                 assert not zoom.isError and [part.type for part in zoom.content] == ["image", "text"]
+                see = await session.call_tool("see", {"mode": "tree"})
+                assert not see.isError and "AX observation" in see.content[0].text
+                act = await session.call_tool("act", {"steps": [{"do": "key", "keys": "right"}]})
+                assert not act.isError and '"status":"delivered"' in act.content[0].text
 
     asyncio.run(smoke())
 

@@ -25,6 +25,7 @@ _GEOMETRY = ("AXPosition", "AXSize")
 _IDENTITY = ("AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXHelp", *_GEOMETRY)
 _TREE_ATTRS = (*_IDENTITY, "AXValue", "AXEnabled", "AXFocused", "AXChildren", "AXHidden")
 _REDACTION_ATTRS = ("AXRole", "AXSubrole", *_GEOMETRY, "AXChildren", "AXHidden")
+_REQUIRED = frozenset({"AXRole", "AXSubrole", "AXChildren"})  # must not be silently dropped
 _NO_VALUE = {-25205, -25206, -25212}  # attribute unsupported, action unsupported, no value
 _ACTIONS: dict[str, AXActionName] = {"AXPress": "press", "AXShowMenu": "show_menu"}
 _SET_ATTRIBUTES = {"focus": "AXFocused", "select": "AXSelected", "set_value": "AXValue"}
@@ -69,9 +70,9 @@ def _attributes(deadline: float, element: object, keys: tuple[str, ...]) -> dict
             continue
         if isinstance(value, ax.AXValueRef) and ax.AXValueGetType(value) == ax.kAXValueAXErrorType:
             ok, status = ax.AXValueGetValue(value, ax.kAXValueAXErrorType, None)
-            if not ok or status not in _NO_VALUE:
+            if key in _REQUIRED and (not ok or status not in _NO_VALUE):
                 raise _AXReadError(f"Accessibility attribute {key} failed ({status})")
-            continue
+            continue  # an optional attribute some apps fail to serve (e.g. AXDescription -25200)
         attrs[key] = value
     return attrs
 
@@ -290,66 +291,54 @@ class MacAccessibility:
         if status:
             raise BackendError(f"Accessibility action {name} did not confirm delivery ({status})")
 
-    def _window_regions(self, deadline: float, root: object) -> list[Rect]:
+    def _window_regions(self, deadline: float, root: object, regions: list[Rect]) -> None:
+        """Append password-field bounds under root. Stops quietly at the node or time budget."""
         pending = deque([root])
         seen: set[int] = set()
-        regions = []
-        while pending:
+        while pending and len(seen) < MAX_AX_NODES:
             handle = pending.popleft()
             identity = CFHash(handle)
-            if identity in seen or len(seen) >= MAX_AX_NODES:
-                # A duplicate may be a cycle or a hash collision. Cover the owning window.
-                raise _AXReadError("Password-region scan was incomplete")
+            if identity in seen:
+                continue
             seen.add(identity)
-            attrs = _attributes(deadline, handle, _REDACTION_ATTRS)
-            if not isinstance(attrs.get("AXRole"), str):
-                raise _AXReadError("Accessibility role unavailable")
+            try:
+                attrs = _attributes(deadline, handle, _REDACTION_ATTRS)
+            except _AXReadError:
+                return
             if attrs.get("AXHidden"):
                 continue
             if _secure(attrs):
                 bounds = _bounds(attrs)
-                if bounds is None:
-                    raise _AXReadError("Password field bounds unavailable")
-                regions.append(bounds)
-            children = _elements(attrs.get("AXChildren"))
-            if len(children) + len(pending) + len(seen) > MAX_AX_NODES:
-                raise _AXReadError("Password-region scan exceeded its node budget")
-            pending.extend(children)
-        return regions
+                if bounds is not None:
+                    regions.append(bounds)
+                continue
+            pending.extend(_elements(attrs.get("AXChildren")))
 
     def secure_regions(self, display: Display) -> list[Rect]:
+        """Bounds of password fields in the front app's windows on this display.
+
+        Only the front app is scanned: it is where a password can be typed or revealed, and
+        scanning every app costs hundreds of ms. Windows AX cannot read are NOT masked (that
+        blacked out the Dock's full-screen window and every browser); typing protection comes
+        from secure_input(), which refuses all input while a password field has focus.
+        """
         self._require()
         deadline = time.monotonic() + BUDGET
         area = (display.x, display.y, display.width, display.height)
-        windows = q.CGWindowListCopyWindowInfo(
-            q.kCGWindowListOptionOnScreenOnly | q.kCGWindowListExcludeDesktopElements, q.kCGNullWindowID,
-        )
-        if windows is None:
-            return [area]
-        visible: dict[int, list[Rect]] = {}
-        front_pid = self._front_pid()
-        for info in windows:
-            pid = int(info["kCGWindowOwnerPID"])
-            if info["kCGWindowLayer"] < 0 and pid != front_pid:
-                continue
-            bounds = info["kCGWindowBounds"]
-            rect = tuple(float(bounds[key]) for key in ("X", "Y", "Width", "Height"))
-            if info.get("kCGWindowAlpha", 1) > 0 and valid_bounds(rect) and _overlaps(area, rect):
-                visible.setdefault(pid, []).append(rect)
         regions: list[Rect] = []
-        for pid, rectangles in visible.items():
-            remaining = rectangles.copy()
+        pid = self._front_pid()
+        if pid is None:
+            return regions
+        try:
+            app = ax.AXUIElementCreateApplication(pid)
+            roots = _elements(_attribute(deadline, app, "AXWindows"))
+        except _AXReadError:
+            return regions
+        for root in roots:
             try:
-                app = ax.AXUIElementCreateApplication(pid)
-                roots = _elements(_attribute(deadline, app, "AXWindows"))
-                for root in roots:
-                    rect = _bounds(_attributes(deadline, root, _GEOMETRY))
-                    if rect not in remaining:
-                        continue
-                    regions.extend(self._window_regions(deadline, root))
-                    if rectangles.count(rect) == 1:
-                        remaining.remove(rect)
+                rect = _bounds(_attributes(deadline, root, _GEOMETRY))
             except _AXReadError:
-                pass
-            regions.extend(remaining)
+                continue
+            if rect is not None and _overlaps(area, rect):
+                self._window_regions(deadline, root, regions)
         return regions

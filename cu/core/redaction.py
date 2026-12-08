@@ -18,15 +18,11 @@ def secure_regions(backend: Backend, display: Display) -> list[Rect]:
     query = getattr(backend, "secure_regions", None)
     if query is not None:
         try:
-            regions = query(display.id)
+            regions = [r for r in query(display.id) if valid_bounds(r)]
         except BackendError:
-            if backend.name == "macos" or backend.capabilities().accessibility:
-                return [area]
-        else:
-            if any(not valid_bounds(region) for region in regions):
-                return [area]
-            if regions:
-                return regions
+            regions = []  # no accessibility: nothing to locate; input is still refused under secure input
+        if regions:
+            return regions
     return [area] if backend.secure_input() else []
 
 

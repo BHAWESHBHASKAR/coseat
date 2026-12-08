@@ -145,34 +145,23 @@ def test_live_target_rechecks_owner_modal_and_pointer_hit(native):
     assert adapter.resolve(target, False) is None
 
 
-def test_password_regions_scans_visible_background_windows_and_masks_unknown(native, monkeypatch):
+def test_password_regions_cover_front_app_fields_only(native):
     api, adapter = native
     front = positioned("AXWindow", "Front", (0, 0, 100, 100))
+    front.add(positioned("AXTextField", "", (10, 10, 30, 20), AXSubrole="AXSecureTextField"),
+              positioned("AXTextField", "name", (10, 40, 30, 20)))
     back = positioned("AXWindow", "Back", (100, 0, 100, 100))
-    field = positioned("AXTextField", "", (110, 10, 30, 20), AXSubrole="AXSecureTextField")
-    back.add(field)
-    api.apps[10] = Node(AXWindows=[front])
+    back.add(positioned("AXTextField", "", (110, 10, 30, 20), AXSubrole="AXSecureTextField"))
+    api.apps[10] = Node(AXWindows=[front])  # pid 10 is front
     api.apps[20] = Node(AXWindows=[back])
-    api.apps[30] = Node(AXWindows=[])
-
-    def cg_window(pid, box):
-        return {"kCGWindowOwnerPID": pid, "kCGWindowLayer": 0, "kCGWindowAlpha": 1,
-                "kCGWindowBounds": dict(zip(("X", "Y", "Width", "Height"), box))}
-
-    monkeypatch.setattr(ax.q, "CGWindowListCopyWindowInfo", lambda *_: [
-        cg_window(10, (0, 0, 100, 100)), cg_window(20, (100, 0, 100, 100)), cg_window(30, (200, 0, 100, 100)),
-    ])
-    assert adapter.secure_regions(Display("1", 0, 0, 300, 100, 1, True)) == [
-        (110, 10, 30, 20), (200, 0, 100, 100),
-    ]
+    # only the front app is scanned; unreadable or background windows are never blacked out
+    assert adapter.secure_regions(Display("1", 0, 0, 300, 100, 1, True)) == [(10, 10, 30, 20)]
 
 
-def test_password_region_scan_masks_window_when_child_read_is_incomplete(native, monkeypatch):
+def test_password_region_scan_keeps_partial_results_and_never_masks_whole_windows(native):
     api, adapter = native
-    window = positioned("AXWindow", "", (0, 0, 100, 100), AXChildren=Value(5, -25204))
+    window = positioned("AXWindow", "", (0, 0, 100, 100))
+    window.add(positioned("AXTextField", "", (5, 5, 10, 10), AXSubrole="AXSecureTextField"),
+               positioned("AXGroup", "", (0, 50, 100, 50), AXChildren=Value(5, -25204)))
     api.apps[10] = Node(AXWindows=[window])
-    monkeypatch.setattr(ax.q, "CGWindowListCopyWindowInfo", lambda *_: [{
-        "kCGWindowOwnerPID": 10, "kCGWindowLayer": 0, "kCGWindowAlpha": 1,
-        "kCGWindowBounds": {"X": 0, "Y": 0, "Width": 100, "Height": 100},
-    }])
-    assert adapter.secure_regions(Display("1", 0, 0, 100, 100, 1, True)) == [(0, 0, 100, 100)]
+    assert adapter.secure_regions(Display("1", 0, 0, 100, 100, 1, True)) == [(5, 5, 10, 10)]

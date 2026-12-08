@@ -272,9 +272,10 @@ def test_multi_display_coordinates_and_stale_layout(desktop):
         ("mouse", "move", -800, 180, "left", 1),
         ("mouse", "down", -800, 180, "left", 1),
         ("mouse", "up", -800, 180, "left", 1),
+        ("mouse", "move", -800, 180, "left", 1),  # pointer handed back to where the user left it
     ]
     assert tools.move_mouse(1440, 450).startswith("INTERRUPTED")
-    assert len(backend.events) == 3
+    assert len(backend.events) == 4
     backend.display_list.remove(external)
     assert "display configuration changed" in tools.move_mouse(10, 10)
     assert tools.screenshot("external")[0].startswith("NOT DONE")

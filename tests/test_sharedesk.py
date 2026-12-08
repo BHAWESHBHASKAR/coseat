@@ -128,10 +128,6 @@ class KnownCoreBug(AssertionError):
     """A narrowly scoped expected failure, independent of other assertions."""
 
 
-@pytest.mark.xfail(
-    strict=True, raises=KnownCoreBug,
-    reason="Successful system-wide clicks leave the pointer at the agent target instead of restoring the borrowed pointer.",
-)
 def test_completed_clicks_restore_the_borrowed_pointer(trials: Trials) -> None:
     completed = {scenario_id: trials[scenario_id][2] for scenario_id in ("S5", "S7")}
     assert all(metrics.task_success for metrics in completed.values())
@@ -140,10 +136,6 @@ def test_completed_clicks_restore_the_borrowed_pointer(trials: Trials) -> None:
         raise KnownCoreBug(f"{', '.join(displaced)} completed with the pointer still at the agent click.")
 
 
-@pytest.mark.xfail(
-    strict=True, raises=KnownCoreBug,
-    reason="Other-agent clicks increment other_events only, so the coordinate guard accepts the stale screenshot.",
-)
 def test_s10_peer_click_invalidates_the_same_window_screenshot(trials: Trials) -> None:
     _, _, metrics = trials["S10"]
     if metrics.wrong_target_actions:
@@ -162,10 +154,6 @@ def test_s11_user_return_interrupts_drag_and_releases_button(trials: Trials) -> 
     assert not metrics.stuck_modifiers
 
 
-@pytest.mark.xfail(
-    strict=True, raises=KnownCoreBug,
-    reason="Drag cleanup sends mouse-up at the last drag coordinate and overwrites the user's newer pointer position.",
-)
 def test_s11_drag_cleanup_preserves_the_users_pointer(trials: Trials) -> None:
     _, _, metrics = trials["S11"]
     if metrics.pointer_displaced:
@@ -182,10 +170,6 @@ def test_s12_long_text_stops_before_the_full_payload_is_sent(trials: Trials) -> 
     assert not metrics.stuck_modifiers
 
 
-@pytest.mark.xfail(
-    strict=True, raises=KnownCoreBug,
-    reason="type_text verifies the front app every 16 characters, leaving a gap when focus changes before input is reported.",
-)
 def test_s12_no_characters_land_in_the_new_front_app(trials: Trials) -> None:
     _, _, metrics = trials["S12"]
     if metrics.user_text_edit_distance:

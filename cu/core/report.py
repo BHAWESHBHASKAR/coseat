@@ -55,6 +55,7 @@ def render_report(
         state.reported_other = state.other_events
         state.observed_front = front
         state.observed_clicks = observed_clicks
+        state.observed_peer_clicks = state.peer_counts["click"]
         app, window = front
         idle = state.clock() - state.last_user_input
         head = f"front: {app} — '{window[:70]}' | user idle: {'never seen' if math.isinf(idle) else f'{idle:.0f}s'}"

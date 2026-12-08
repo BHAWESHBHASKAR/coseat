@@ -7,7 +7,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from PIL.Image import Image
@@ -62,6 +62,7 @@ class Frame:
     size: tuple[int, int]
     front: Front
     input_counts: dict[InputKind, int]
+    peer_counts: dict[InputKind, int] = field(default_factory=dict)
 
     def point(self, x: int, y: int) -> tuple[float, float]:
         return (
@@ -86,6 +87,9 @@ class State:
         self.pause_sequence = 0
         self.user_counts: dict[InputKind, int] = dict.fromkeys(INPUT_LABELS, 0)
         self.other_events = 0
+        self.peer_counts: dict[InputKind, int] = {"click": 0, "key": 0, "scroll": 0, "move": 0}
+        self.observed_peer_clicks = 0
+        self.pointer_sequence = 0  # user mouse activity only
         self.last_user_click: tuple[int, int] | None = None
         self.timeline: deque[Entry] = deque(maxlen=300)
         self.frame: Frame | None = None
@@ -112,11 +116,14 @@ class State:
             self._last_activity = (who, now)
             if who == "other-agent":
                 self.other_events += kind != "move"
+                self.peer_counts[kind] += 1
                 if kind == "move":
                     self._corner_since = None
                 return
             self.last_user_input = now
             self.input_sequence += 1
+            if kind != "key":
+                self.pointer_sequence += 1
             self.user_counts[kind] += 1
             if kind == "click":
                 self.last_user_click = position

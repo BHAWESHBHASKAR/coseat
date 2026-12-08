@@ -23,6 +23,8 @@ class Action:
     app: str
     input_sequence: int
     pause_sequence: int
+    fast_app: str = ""   # backend.front() name at preflight; compared cheaply before every event
+    pointer_sequence: int = -1
 
 
 def _safety_refusal(backend: Backend, state: State) -> str | None:
@@ -52,6 +54,11 @@ def _stale_reason(backend: Backend, state: State, kind: ActionKind, front: Front
                        if state.user_counts[kind] > frame.input_counts[kind]]
             if changes:
                 reasons.append("user did " + ", ".join(changes))
+            peer = [f"{state.peer_counts[kind] - frame.peer_counts.get(kind, 0)} {INPUT_LABELS[kind]}"
+                    for kind in ("click", "key", "scroll")
+                    if state.peer_counts[kind] > frame.peer_counts.get(kind, 0)]
+            if peer:
+                reasons.append("another agent did " + ", ".join(peer))
             if front != frame.front:
                 reasons.append(f"front window changed to {app} — {window[:50]!r}")
             if frame.display not in backend.displays():
@@ -67,6 +74,9 @@ def _stale_reason(backend: Backend, state: State, kind: ActionKind, front: Front
         clicks = state.user_counts["click"] - state.observed_clicks
         if clicks:
             reasons.append(f"user clicked {clicks}x since your last step (focus may have moved)")
+        peer_clicks = state.peer_counts["click"] - state.observed_peer_clicks
+        if peer_clicks:
+            reasons.append(f"another agent clicked {peer_clicks}x since your last step")
         if reasons:
             return ("Keys would go somewhere you have not seen (" + "; ".join(reasons) +
                     "). Call get_context or screenshot first.")
@@ -90,6 +100,7 @@ def preflight(backend: Backend, state: State, expect_app: str | None, kind: Acti
         state.sleep(0.2)
 
     live_app, live_window = backend.front()
+    fast_app = live_app
     verified = backend.front_verified()
     if verified != live_app:
         live_app, live_window = verified, "(unknown window)"
@@ -98,7 +109,9 @@ def preflight(backend: Backend, state: State, expect_app: str | None, kind: Acti
     refusal = _stale_reason(backend, state, kind, (live_app, live_window))
     if refusal:
         return refusal
-    return Action(live_app, action.input_sequence, action.pause_sequence)
+    with state.lock:
+        pointer_sequence = state.pointer_sequence
+    return Action(live_app, action.input_sequence, action.pause_sequence, fast_app, pointer_sequence)
 
 
 def check(backend: Backend, state: State, action: Action, *, verify_front: bool = False) -> None:
@@ -107,6 +120,10 @@ def check(backend: Backend, state: State, action: Action, *, verify_front: bool 
         if current != action.app:
             raise Interrupted(f"the front app changed to '{current}'")
     reason = None
+    if action.fast_app:
+        current = backend.front()[0]  # in-process and cheap: checked before every single event
+        if current != action.fast_app:
+            raise Interrupted(f"the front app changed to '{current}'")
     if not backend.input_monitor_alive():
         reason = "the input monitor went down"
     elif backend.locked():

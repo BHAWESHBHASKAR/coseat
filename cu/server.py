@@ -110,6 +110,15 @@ class ComputerTools:
             suffix = f" {note}" if note else ""
             return f"done: {description}{suffix} | settle_ms={settle_ms}\n{self._report()}"
 
+    def _restore_pointer(self, action: guard.Action, before: tuple[float, float]) -> None:
+        """Put the user's pointer back where it was, unless the user has moved since we started."""
+        with self.state.lock:
+            # stop means stop: after a pause nothing but a button release may be sent
+            untouched = (self.state.pointer_sequence == action.pointer_sequence
+                         and not self.state.paused and self.state.pause_sequence == action.pause_sequence)
+        if untouched:
+            self.backend.mouse("move", *before)
+
     def _point(self, x: int, y: int) -> tuple[float, float]:
         frame = self.state.frame
         assert frame is not None  # checked by preflight
@@ -135,6 +144,7 @@ class ComputerTools:
             raise BackendError(f"Display {display!r} is not available")
         with self.state.lock:
             counts = self.state.user_counts.copy()
+            peers = self.state.peer_counts.copy()
         front = self.backend.front()
         full = self.backend.capture(selected.id)
         if front != self.backend.front() or selected not in self.backend.displays():
@@ -146,7 +156,7 @@ class ComputerTools:
         if 0 <= mx < width and 0 <= my < height:
             ImageDraw.Draw(img).ellipse((mx - 12, my - 12, mx + 12, my + 12), outline=(255, 0, 0), width=3)
         img.thumbnail((MAX_EDGE, MAX_EDGE))
-        frame = Frame(full, selected, img.size, front, counts)
+        frame = Frame(full, selected, img.size, front, counts, peers)
         data = io.BytesIO()
         img.save(data, format="JPEG", quality=80)
         self.state.frame = frame
@@ -188,13 +198,17 @@ class ComputerTools:
 
         def run(action: guard.Action) -> None:
             px, py = self._point(x, y)
+            before = self.backend.pointer()
             self.backend.mouse("move", px, py)
             self.state.sleep(0.05)
-            for index in range(1, count + 1):
-                self._permit(action)
-                self.backend.mouse("down", px, py, btn, index)
-                self.backend.mouse("up", px, py, btn, index)
-                self.state.sleep(0.06)
+            try:
+                for index in range(1, count + 1):
+                    self._permit(action)
+                    self.backend.mouse("down", px, py, btn, index)
+                    self.backend.mouse("up", px, py, btn, index)
+                    self.state.sleep(0.06)
+            finally:
+                self._restore_pointer(action, before)
 
         return self._act(f"{button} click x{count} at {x},{y} in {self.state.app}", expect_app, "coords", run)
 
@@ -210,9 +224,11 @@ class ComputerTools:
         def run(action: guard.Action) -> None:
             x, y = start_x, start_y = self._point(from_x, from_y)
             end_x, end_y = self._point(to_x, to_y)
+            before = self.backend.pointer()
             self.backend.mouse("move", x, y)
             self._permit(action)
             self.backend.mouse("down", x, y)
+            completed = False
             try:
                 for index in range(1, 21):
                     self._permit(action)
@@ -220,8 +236,14 @@ class ComputerTools:
                     y = start_y + (end_y - start_y) * index / 20
                     self.backend.mouse("drag", x, y)
                     self.state.sleep(0.015)
+                completed = True
             finally:
-                self.backend.mouse("up", x, y)
+                if completed:
+                    self.backend.mouse("up", x, y)
+                else:
+                    # interrupted: release where the user's pointer is now, never yank it back
+                    self.backend.mouse("up", *self.backend.pointer())
+                self._restore_pointer(action, before)
 
         return self._act(f"drag {from_x},{from_y} -> {to_x},{to_y}", expect_app, "coords", run)
 
@@ -233,9 +255,13 @@ class ComputerTools:
 
         def run(action: guard.Action) -> None:
             px, py = self._point(x, y)
+            before = self.backend.pointer()
             self.backend.mouse("move", px, py)
-            self._permit(action)
-            self.backend.scroll(px, py, dx, dy)
+            try:
+                self._permit(action)
+                self.backend.scroll(px, py, dx, dy)
+            finally:
+                self._restore_pointer(action, before)
 
         return self._act(f"scroll {direction} {amount} at {x},{y}", expect_app, "coords", run)
 

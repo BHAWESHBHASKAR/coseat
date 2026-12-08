@@ -75,7 +75,7 @@ claude mcp add mac-computer -- uv run --script "$PWD/server.py"
 
 **Skill for other agents:** copy `skills/shared-desktop` into the agent's skills folder.
 - Codex and Antigravity read `.agents/skills/` in a project, or `~/.agents/skills/` for every project.
-- Gemini CLI reads `~/.gemini/skills/`.
+- Gemini CLI: `~/.gemini/skills/` (not verified yet).
 
 The repo is also a Python package: `uv build`, then the `mac-computer` command.
 

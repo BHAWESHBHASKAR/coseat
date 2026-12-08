@@ -1,0 +1,22 @@
+[project]
+name = "mac-computer"
+version = "0.1.0a1"
+description = "Computer-use MCP server that shares the desktop safely with the human (macOS alpha)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "mcp==1.30.0",
+  "pillow==13.0.0",
+  "pyobjc-core==13.1",
+  "pyobjc-framework-Quartz==13.1",
+  "pyobjc-framework-Cocoa==13.1",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

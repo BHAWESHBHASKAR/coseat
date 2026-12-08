@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+.venv/
+*.log
+*.log.1
+*.png
+*.jpg
+.DS_Store

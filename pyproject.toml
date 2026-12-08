@@ -1,22 +1,31 @@
 [project]
 name = "mac-computer"
-version = "0.1.0a1"
-description = "Computer-use MCP server that shares the desktop safely with the human (macOS alpha)"
+version = "0.2.0a1"
+description = "Computer-use MCP server that shares the desktop safely with the human (macOS, Windows, Linux X11)"
 readme = "README.md"
+license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
   "mcp==1.30.0",
   "pillow==13.0.0",
-  "pyobjc-core==13.1",
-  "pyobjc-framework-Quartz==13.1",
-  "pyobjc-framework-Cocoa==13.1",
+  "pyobjc-core==13.1; sys_platform == 'darwin'",
+  "pyobjc-framework-Quartz==13.1; sys_platform == 'darwin'",
+  "pyobjc-framework-Cocoa==13.1; sys_platform == 'darwin'",
+  "python-xlib==0.33; sys_platform == 'linux'",
 ]
+
+[project.scripts]
+mac-computer = "cu.server:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]
 
-[tool.uv]
-package = false
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["cu"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

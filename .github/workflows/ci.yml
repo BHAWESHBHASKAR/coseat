@@ -1,0 +1,34 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --python 3.12
+      - run: uv run pytest -q
+
+  linux-x11:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Xvfb test image
+        run: docker build -t cu-linux-x11 -f docker/linux-x11/Dockerfile .
+      - name: Live X11 tests (Xvfb + openbox)
+        run: docker run --rm cu-linux-x11
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --python 3.12
+      - name: Unit tests
+        run: uv run pytest -q
+      - name: Live Windows tests (runner desktop session; informational until proven stable)
+        continue-on-error: true
+        run: uv run pytest -q tests/windows/test_windows_live.py -rs

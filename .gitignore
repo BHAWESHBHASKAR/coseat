@@ -7,3 +7,4 @@ __pycache__/
 *.jpg
 .DS_Store
 .worktrees/
+dist/

@@ -1,6 +1,15 @@
 # computer-use: merged plan (v2)
 
-Status: plan only. No code has moved and nothing has been pushed.
+Status (2026-12-08): Phase 0 done; Phase 1–4 partly built in Python (see table). Nothing pushed yet.
+
+| Phase | Done | Not done |
+|---|---|---|
+| 0 | All §6 bugs fixed, baselines recorded | — |
+| 1 | Backend contract, OS-agnostic core, macOS AX `see`/`act` with refs, diffs, `until`, settle, pointer hand-back, password-field masking, `status` | Rust daemon, signing, ScreenCaptureKit, menu-bar app, policy file, CLI/`doctor` |
+| 2 | SharedDesk v0 (12 scenarios, fake backend), 4 bugs it found fixed | VM runs, head-to-head vs HCU / Cua / munim |
+| 3 | Windows backend (SendInput tags, LL hooks + Raw Input, secure desktop/UIPI) with unit tests, CI job | Real-hardware run, UIA tree, browser password fields |
+| 4 | Linux X11 backend, 28/28 in Xvfb Docker incl. end-to-end through the tool layer | Wayland, AT-SPI tree, OSWorld |
+| 5–6 | — | all |
 Repo: https://github.com/BHAWESHBHASKAR/computer-use (public, empty)
 Source today: `~/.claude/mcp/mac-computer/server.py` (538 lines, Python, macOS only)
 

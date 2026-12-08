@@ -62,6 +62,7 @@ class Frame:
     size: tuple[int, int]
     front: Front
     input_counts: dict[InputKind, int]
+    masks: tuple[tuple[int, int, int, int], ...] = ()
 
     def point(self, x: int, y: int) -> tuple[float, float]:
         return (

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 from PIL import ImageChops
 
@@ -25,12 +26,22 @@ def _stable(a, b) -> bool:
 
 
 def settle(backend: Backend, state: State, display_id: str | None) -> int:
+    elapsed, _ = wait_for_settle(backend, state, display_id)
+    return elapsed
+
+
+def wait_for_settle(
+    backend: Backend, state: State, display_id: str | None, *, timeout: float = SETTLE_TIMEOUT,
+    check: Callable[[], None] | None = None,
+) -> tuple[int, bool]:
     start = state.clock()
-    deadline = start + SETTLE_TIMEOUT
+    deadline = start + timeout
     previous = None
-    for _ in range(math.ceil(SETTLE_TIMEOUT / SETTLE_INTERVAL)):
+    for _ in range(math.ceil(timeout / SETTLE_INTERVAL)):
         if state.clock() >= deadline:
             break
+        if check is not None:
+            check()
         try:
             image = backend.capture(display_id)
         except BackendError:
@@ -38,9 +49,9 @@ def settle(backend: Backend, state: State, display_id: str | None) -> int:
         image.thumbnail((96, 96))
         current = image.convert("L")
         if _stable(previous, current):
-            break
+            return round((state.clock() - start) * 1000), True
         previous = current
         remaining = deadline - state.clock()
         if remaining > 0:
             state.sleep(min(SETTLE_INTERVAL, remaining))
-    return round((state.clock() - start) * 1000)
+    return round((state.clock() - start) * 1000), False

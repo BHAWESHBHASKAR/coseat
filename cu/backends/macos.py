@@ -11,7 +11,7 @@ import threading
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 import AppKit
 import Quartz as q
@@ -20,7 +20,11 @@ from Foundation import NSDate, NSRunLoop
 from PIL import Image as PILImage
 from PIL.Image import Image
 
-from cu.backends.base import BackendError, Button, Capabilities, Display, InputKind, MouseKind, OnInput
+from cu.backends.ax import AXTree, ObservedAccessibility
+from cu.backends.base import (
+    AXAction, BackendError, Button, Capabilities, Display, Element, InputKind, MouseKind, OnInput, Rect,
+)
+from cu.backends.macos_ax import MacAccessibility, NativeTarget
 
 MAGIC_BASE = LEGACY_MAGIC = 0x0C1A0DE
 TAG = (MAGIC_BASE << 24) | (os.getpid() & 0xFFFFFF)
@@ -198,14 +202,16 @@ def resolve_key(
     return keys[name]
 
 
-class MacOSBackend:
+class MacOSBackend(ObservedAccessibility):
     name = "macos"
 
     def __init__(self, *, on_pause: Callable[[str], None] | None = None) -> None:
+        super().__init__()
         self._source = q.CGEventSourceCreate(q.kCGEventSourceStatePrivate)
         if self._source is None:
             raise BackendError("Could not create a private macOS event source.")
         self._workspace = AppKit.NSWorkspace.sharedWorkspace()
+        self._accessibility = MacAccessibility(self._front_pid)
         self._on_pause = on_pause
         self._tap = None
         try:
@@ -282,7 +288,7 @@ class MacOSBackend:
             secure_detection = False
         return Capabilities(
             observe_user_input=alive, detect_other_agents=alive, detect_secure_input=secure_detection,
-            detect_lock=True, multi_display=True,
+            detect_lock=True, multi_display=True, accessibility=self._accessibility.available(),
             notes=["Pause or resume with Ctrl+Alt+Cmd+P or the top-left corner."],
         )
 
@@ -346,6 +352,33 @@ class MacOSBackend:
         point = q.CGEventGetLocation(q.CGEventCreate(None))
         return point.x, point.y
 
+    def _front_pid(self) -> int | None:
+        with objc.autorelease_pool():
+            app = self._workspace.frontmostApplication()
+            return None if app is None else int(app.processIdentifier())
+
+    def _ax_available(self) -> bool:
+        return self._accessibility.available()
+
+    def _ax_read(self, max_nodes: int) -> AXTree:
+        with objc.autorelease_pool():
+            return self._accessibility.tree(max_nodes)
+
+    def _ax_live(self, target: object, pointer: bool) -> Element | None:
+        with objc.autorelease_pool():
+            return self._accessibility.resolve(cast(NativeTarget, target), pointer)
+
+    def _ax_send(self, target: object, action: AXAction, before_dispatch: Callable[[], None] | None) -> None:
+        with objc.autorelease_pool():
+            self._accessibility.perform(cast(NativeTarget, target), action, before_dispatch)
+
+    def secure_regions(self, display_id: str) -> list[Rect]:
+        display = next((display for display in self.displays() if display.id == display_id), None)
+        if display is None:
+            raise BackendError(f"Display {display_id!r} is not available")
+        with objc.autorelease_pool():
+            return self._accessibility.secure_regions(display)
+
     def front(self) -> tuple[str, str]:
         with objc.autorelease_pool():
             app = self._workspace.frontmostApplication()
@@ -381,9 +414,12 @@ class MacOSBackend:
 
     def secure_input(self) -> bool:
         try:
-            return bool(_secure_event_input()())
+            if _secure_event_input()():
+                return True
         except (AttributeError, OSError):
             return True
+        with objc.autorelease_pool():
+            return self._accessibility.focused_secure()
 
     def locked(self) -> bool:
         session = q.CGSessionCopyCurrentDictionary() or {}

@@ -23,6 +23,8 @@ class Action:
     app: str
     input_sequence: int
     pause_sequence: int
+    front: Front = ("", "")
+    other_events: int = 0
 
 
 def _safety_refusal(backend: Backend, state: State) -> str | None:
@@ -80,7 +82,7 @@ def preflight(backend: Backend, state: State, expect_app: str | None, kind: Acti
         if refusal:
             return refusal
         with state.lock:
-            action = Action("", state.input_sequence, state.pause_sequence)
+            action = Action("", state.input_sequence, state.pause_sequence, other_events=state.other_events)
             quiet = state.clock() - state.last_user_input >= USER_GRACE
         if quiet and not backend.modifiers_held():
             break
@@ -98,14 +100,25 @@ def preflight(backend: Backend, state: State, expect_app: str | None, kind: Acti
     refusal = _stale_reason(backend, state, kind, (live_app, live_window))
     if refusal:
         return refusal
-    return Action(live_app, action.input_sequence, action.pause_sequence)
+    return Action(live_app, action.input_sequence, action.pause_sequence, (live_app, live_window), action.other_events)
 
 
-def check(backend: Backend, state: State, action: Action, *, verify_front: bool = False) -> None:
+def check_observation(backend: Backend, state: State, action: Action, kind: ActionKind) -> None:
+    reason = _stale_reason(backend, state, kind, action.front)
+    if reason:
+        raise Interrupted(reason)
+
+
+def check(
+    backend: Backend, state: State, action: Action, *, verify_front: bool = False, batch: bool = False,
+    dispatching: bool = True,
+) -> None:
     if verify_front:
         current = backend.front_verified()
         if current != action.app:
             raise Interrupted(f"the front app changed to '{current}'")
+    if batch and dispatching and backend.front() != action.front:
+        raise Interrupted("the front window changed")
     reason = None
     if not backend.input_monitor_alive():
         reason = "the input monitor went down"
@@ -118,5 +131,7 @@ def check(backend: Backend, state: State, action: Action, *, verify_front: bool 
             reason = "the user paused you"
         elif state.input_sequence != action.input_sequence:
             reason = "the user used the mouse/keyboard"
+        elif batch and state.other_events != action.other_events:
+            reason = "another agent used the mouse/keyboard"
     if reason:
         raise Interrupted(reason)

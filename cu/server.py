@@ -7,30 +7,31 @@ import os
 import threading
 import time
 from collections.abc import Callable
-from contextlib import ExitStack
 from dataclasses import asdict
 from pathlib import Path
+from typing import Literal
 
 from mcp.server.fastmcp import FastMCP, Image
 from PIL import ImageDraw
 
 from cu.backends import get_backend
-from cu.backends.base import Backend, BackendError, Button, normalize_combo
-from cu.core import guard
+from cu.backends.ax import MAX_AX_NODES, ObservedAccessibility, interactive, matches
+from cu.backends.base import Backend, BackendError, Button, Element
+from cu.core import actions, guard, redaction
+from cu.core.batch import Batch, Observation
 from cu.core.report import render_report, timeline_row
 from cu.core.settle import settle
 from cu.core.state import EventLog, Frame, Front, State
 
 MAX_EDGE = 1440
 ZOOM_MAX_EDGE = 1568
-FRONT_CHECK_EVERY = 16
-MODIFIER_ORDER = ("cmd", "ctrl", "alt", "shift", "fn")
 
 INSTRUCTIONS = (
     "You share this desktop with the user in real time. Every result ends with 'Since last step', "
     "which lists what the USER did (clicks, typing, app switches), what other agents did, and "
     "what you did; read it before your next move and adapt instead of assuming the screen is as "
-    "you left it. Take a fresh screenshot before coordinate actions. Pass expect_app (the exact "
+    "you left it. Use see for element refs and take a fresh screenshot before coordinate actions. "
+    "Pass expect_app (the exact "
     "app name shown in 'front:') for anything that closes, deletes, sends or submits. If a "
     "result says NOT DONE or INTERRUPTED, do not retry blindly: look again (screenshot or "
     "get_context), tell the user, or call wait_for_user. Never type passwords; the server "
@@ -45,6 +46,8 @@ class ComputerTools:
         self._tool_lock = threading.RLock()
         self._sample_lock = threading.Lock()
         self._stop = threading.Event()
+        self._accessibility = backend if isinstance(backend, ObservedAccessibility) else None
+        self._ax_observation: Observation | None = None
 
     def start(self) -> None:
         self.backend.start(self.state.on_input)
@@ -117,6 +120,81 @@ class ComputerTools:
             raise BackendError("coordinates are outside your last screenshot")
         return frame.point(x, y)
 
+    def see(self, mode: Literal["auto", "tree", "image", "both"] = "auto",
+            find: str | None = None, max_nodes: int = 150) -> list[Image | str]:
+        """Look at the front window. auto adds an image when the tree has fewer than three interactive elements.
+        find filters element names and values. Use the returned refs with act. Image coordinates are display pixels.
+        """
+        with self._tool_lock:
+            ax = self._accessibility
+            self._ax_observation = None
+            if ax is not None:
+                ax.ax_forget()
+            content: list[Image | str] = []
+            lines: list[str] = []
+            interactive_count = 0
+            if mode != "image":
+                try:
+                    if ax is None or self.backend.locked():
+                        raise BackendError("accessibility unavailable")
+                    front = self.backend.front()
+                    observation = Observation.capture(self.state, front)
+                    limit = max(1, min(max_nodes, MAX_AX_NODES))
+                    tree = ax.ax_tree(max_nodes=limit if find is None else MAX_AX_NODES)
+                    if observation != Observation.capture(self.state, self.backend.front()):
+                        ax.ax_forget()
+                        raise BackendError("The desktop changed while reading the tree. Call see again.")
+                    self._ax_observation = observation
+                    interactive_count = sum(map(interactive, tree))
+                    matching = [e for e in tree if find is None or matches(e, find)]
+                    selected = matching[:limit]
+                    lines.append(f"AX observation {tree.observation_id} ({len(selected)} elements)"
+                                 + (" — truncated" if tree.truncated or len(matching) > limit else ""))
+                    lines.extend(self._element_line(e) for e in selected)
+                except BackendError as exc:
+                    lines.append(str(exc))
+            if mode in ("image", "both") or (mode == "auto" and interactive_count < 3):
+                try:
+                    image, info = self._screenshot(None)
+                    content.append(image)
+                    lines.append(info)
+                except BackendError as exc:
+                    lines.append(f"Image unavailable: {exc}")
+            lines.append(self._report())
+            content.append("\n".join(lines))
+            return content
+
+    @staticmethod
+    def _element_line(element: Element) -> str:
+        role = element.role.encode("unicode_escape").decode()
+        parts = [element.id, role]
+        if element.secure:
+            parts.append("[secure]")
+        if element.name:
+            parts.append(json.dumps(element.name[:100], ensure_ascii=True))
+        if element.value is not None and element.value != element.name:
+            value = str(element.value)[:100]
+            parts.append(f"value={json.dumps(value, ensure_ascii=True)}")
+        if element.bounds is not None:
+            parts.append("@" + ",".join(f"{coordinate:g}" for coordinate in element.bounds))
+        if element.focused:
+            parts.append("[focused]")
+        if not element.enabled:
+            parts.append("[disabled]")
+        return " ".join(parts)
+
+    def act(self, steps: list[dict], expect_app: str | None = None) -> str:
+        """Run up to 32 steps under one guard and stop on the first failure or interruption.
+        Each step has do: click, double_click, right_click, type, key, set_value, press, scroll, or wait.
+        Targets use ref from see or x/y from a screenshot. type and set_value use text, key uses keys
+        (a shortcut string or list of chord keys), and scroll accepts direction and amount.
+        Optional until uses one of text, ref, gone (text or ref), or settle: true, plus timeout_ms.
+        A wait with no until waits for settle.
+        """
+        with self._tool_lock:
+            batch = Batch(self.backend, self.state, self._accessibility, self._ax_observation)
+            return f"{batch.execute(steps, expect_app)}\n{self._report()}"
+
     def screenshot(self, display: str | None = None) -> list[Image | str]:
         """Capture one display (default main). Coordinates in this image apply to pointer tools.
         Use an ID from the display list to select another display. The red ring marks the pointer.
@@ -136,9 +214,14 @@ class ComputerTools:
         with self.state.lock:
             counts = self.state.user_counts.copy()
         front = self.backend.front()
+        before = redaction.secure_regions(self.backend, selected)
         full = self.backend.capture(selected.id)
+        regions = before + redaction.secure_regions(self.backend, selected)
         if front != self.backend.front() or selected not in self.backend.displays():
             raise BackendError("The front window or display changed during capture. Take a new screenshot.")
+        masks = redaction.pixel_masks(full, selected, regions)
+        source = (0, 0, full.width, full.height)
+        redaction.black_out(full, masks, source)
         width, height = selected.width, selected.height
         img = full.resize((width, height)) if full.size != (width, height) else full.copy()
         mx, my = self.backend.pointer()
@@ -146,17 +229,21 @@ class ComputerTools:
         if 0 <= mx < width and 0 <= my < height:
             ImageDraw.Draw(img).ellipse((mx - 12, my - 12, mx + 12, my + 12), outline=(255, 0, 0), width=3)
         img.thumbnail((MAX_EDGE, MAX_EDGE))
-        frame = Frame(full, selected, img.size, front, counts)
+        redaction.black_out(img, masks, source)
+        frame = Frame(full, selected, img.size, front, counts, masks)
         data = io.BytesIO()
-        img.save(data, format="JPEG", quality=80)
+        encoding = "png" if masks else "jpeg"
+        img.save(data, format=encoding, quality=80)
         self.state.frame = frame
         info = (f"image {img.width}x{img.height}; pointer at {mx * img.width / width:.0f},"
                 f"{my * img.height / height:.0f}; display {selected.id}")
+        if masks:
+            info += "; secure or uninspectable regions blacked out"
         if self.backend.secure_input():
             info += "; secure input ON (password field?) — all input is refused"
         if not self.backend.input_monitor_alive():
             info += "; WARNING input monitor down, cannot see user actions, input refused"
-        return Image(data=data.getvalue(), format="jpeg"), info
+        return Image(data=data.getvalue(), format=encoding), info
 
     def zoom(self, x: int, y: int, width: int, height: int) -> list[Image | str]:
         """Full-resolution crop of YOUR LAST SCREENSHOT, in that screenshot's coordinates."""
@@ -175,6 +262,7 @@ class ComputerTools:
                 raise ValueError(f"zoom region is empty or outside the screenshot\n{self._report()}")
             crop = frame.full.crop(box)
             crop.thumbnail((ZOOM_MAX_EDGE, ZOOM_MAX_EDGE))
+            redaction.black_out(crop, frame.masks, box)
             data = io.BytesIO()
             crop.save(data, format="PNG")
             return [Image(data=data.getvalue(), format="png"), self._report()]
@@ -187,14 +275,8 @@ class ComputerTools:
         count = max(1, min(clicks, 3))
 
         def run(action: guard.Action) -> None:
-            px, py = self._point(x, y)
-            self.backend.mouse("move", px, py)
-            self.state.sleep(0.05)
-            for index in range(1, count + 1):
-                self._permit(action)
-                self.backend.mouse("down", px, py, btn, index)
-                self.backend.mouse("up", px, py, btn, index)
-                self.state.sleep(0.06)
+            actions.click_at(self.backend, self.state, self._point(x, y), btn, count,
+                             lambda verify: self._permit(action, verify_front=verify))
 
         return self._act(f"{button} click x{count} at {x},{y} in {self.state.app}", expect_app, "coords", run)
 
@@ -228,14 +310,9 @@ class ComputerTools:
     def scroll(self, x: int, y: int, direction: str = "down", amount: int = 5,
                expect_app: str | None = None) -> str:
         """Scroll at (x, y). direction up|down|left|right, amount in wheel lines."""
-        dy = {"up": amount, "down": -amount}.get(direction, 0)
-        dx = {"left": amount, "right": -amount}.get(direction, 0)
-
         def run(action: guard.Action) -> None:
-            px, py = self._point(x, y)
-            self.backend.mouse("move", px, py)
-            self._permit(action)
-            self.backend.scroll(px, py, dx, dy)
+            actions.scroll_at(self.backend, self._point(x, y), direction, amount,
+                              lambda verify: self._permit(action, verify_front=verify))
 
         return self._act(f"scroll {direction} {amount} at {x},{y}", expect_app, "coords", run)
 
@@ -244,50 +321,24 @@ class ComputerTools:
         Use expect_app for destructive shortcuts so they go to the right app.
         """
         try:
-            trimmed = combo.strip()
-            if trimmed == "+" or trimmed.endswith("++"):
-                mods, _ = normalize_combo(trimmed[:-1] + "space")
-                name = "+"
-            else:
-                mods, name = normalize_combo(combo)
-            if len(name) == 1 and not name.isprintable():
-                raise KeyError(name)
+            mods, name = actions.key_combo(combo)
         except KeyError as exc:
             return f"NOT DONE: unknown key {exc}\n{self._report()}"
 
         def run(action: guard.Action) -> None:
-            pressed: set[str] = set()
-
-            def release(mod: str) -> None:
-                pressed.remove(mod)
-                self.backend.key(mod, False, frozenset(pressed))
-
-            with ExitStack() as releases:
-                for mod in MODIFIER_ORDER:
-                    if mod in mods:
-                        pressed.add(mod)
-                        self.backend.key(mod, True, frozenset(pressed))
-                        releases.callback(release, mod)
-                        self._permit(action)
-                self.backend.key(name, True, mods)
-                self.backend.key(name, False, mods)
+            actions.press_key(self.backend, mods, name, lambda verify: self._permit(action, verify_front=verify))
 
         return self._act(f"key {combo} in {self.state.app}", expect_app, "keys", run)
 
     def type_text(self, text: str, expect_app: str | None = None) -> str:
         """Type Unicode text in the focused field. Newlines press Return. Reports progress if interrupted."""
         def run(action: guard.Action) -> str:
-            typed = 0
             try:
-                for index, char in enumerate(text):
-                    self._permit(action, verify_front=index % FRONT_CHECK_EVERY == 0)
-                    self.backend.type_char(char)
-                    typed += 1
-                    self.state.sleep(0.008)
+                actions.type_text(self.backend, self.state, text, lambda verify: self._permit(action, verify_front=verify))
             except guard.Interrupted as exc:
-                exc.progress = f"Typed {typed} of {len(text)} characters; nothing after that was sent."
+                exc.progress += "; nothing after that was sent."
                 raise
-            return f"({typed} chars)"
+            return f"({len(text)} chars)"
 
         return self._act(f"typed {len(text)} chars in {self.state.app}", expect_app, "keys", run)
 
@@ -337,11 +388,11 @@ class ComputerTools:
 
 def create_mcp(tools: ComputerTools) -> FastMCP:
     mcp = FastMCP("mac-computer", instructions=INSTRUCTIONS)
-    for tool in (tools.screenshot, tools.zoom):
+    for tool in (tools.screenshot, tools.zoom, tools.see):
         mcp.add_tool(tool, structured_output=False)
     for tool in (
         tools.click, tools.move_mouse, tools.drag, tools.scroll, tools.key,
-        tools.type_text, tools.open_app, tools.get_context, tools.wait_for_user, tools.wait, tools.status,
+        tools.type_text, tools.open_app, tools.get_context, tools.wait_for_user, tools.wait, tools.status, tools.act,
     ):
         mcp.add_tool(tool)
     return mcp

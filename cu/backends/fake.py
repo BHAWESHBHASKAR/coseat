@@ -3,22 +3,28 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from threading import RLock
+from typing import cast
 
 from PIL import Image as PILImage
 from PIL.Image import Image
 
-from cu.backends.base import BackendError, Button, Capabilities, Display, InputKind, MouseKind, OnInput, Who
+from cu.backends.ax import AXTree, ObservedAccessibility, interactive, is_secure, valid_bounds
+from cu.backends.base import (
+    AXAction, BackendError, Button, Capabilities, Display, Element, InputKind, MouseKind, OnInput, Rect, Who,
+)
 
 Event = tuple[object, ...]
 
 
-class FakeBackend:
+class FakeBackend(ObservedAccessibility):
     name = "fake"
 
     def __init__(
         self, displays: list[Display] | None = None, *, on_pause: Callable[[str], None] | None = None,
     ) -> None:
+        super().__init__()
         self._lock = RLock()
         self.display_list = displays if displays is not None else [Display("main", 0, 0, 1024, 768, 1.0, True)]
         self.images: dict[str, Image] = {}
@@ -35,6 +41,11 @@ class FakeBackend:
         self.held_modifiers = False
         self.clipboard_count = 0
         self.pointer_position = (100.0, 100.0)
+        self.accessibility = True
+        self.ax_elements: list[Element] = []
+        self.ax_truncated = False
+        self.ax_occluded: set[str] = set()
+        self.password_regions: dict[str, list[Rect]] = {}
 
     def start(self, on_input: OnInput) -> None:
         with self._lock:
@@ -43,7 +54,7 @@ class FakeBackend:
     def capabilities(self) -> Capabilities:
         return Capabilities(
             observe_user_input=self.monitor_alive, detect_other_agents=self.monitor_alive,
-            detect_secure_input=True, detect_lock=True, multi_display=True,
+            detect_secure_input=True, detect_lock=True, multi_display=True, accessibility=self.accessibility,
         )
 
     def input_monitor_alive(self) -> bool:
@@ -80,7 +91,50 @@ class FakeBackend:
         return self.clipboard_count
 
     def secure_input(self) -> bool:
-        return self.secure
+        return self.secure or any(e.focused and is_secure(e) for e in self._front_elements())
+
+    def _front_elements(self) -> list[Element]:
+        return [e for e in self.ax_elements if e.window is None or e.window == self.front_window[1]]
+
+    def _ax_available(self) -> bool:
+        return self.accessibility
+
+    def _ax_read(self, max_nodes: int) -> AXTree:
+        if not self.accessibility:
+            raise BackendError("accessibility unavailable")
+        elements = sorted(self._front_elements(), key=lambda e: not interactive(e))
+        return AXTree(elements[:max_nodes], truncated=self.ax_truncated or len(elements) > max_nodes,
+                      targets={e.id: (self.front_window, e.id) for e in elements[:max_nodes]})
+
+    def _ax_live(self, target: object, pointer: bool) -> Element | None:
+        front, identity = cast(tuple[tuple[str, str], str], target)
+        if not self.accessibility or self.front() != front or (pointer and identity in self.ax_occluded):
+            return None
+        return next((e for e in self._front_elements() if e.id == identity), None)
+
+    def _ax_send(self, target: object, action: AXAction, before_dispatch: Callable[[], None] | None) -> None:
+        _, identity = cast(tuple[tuple[str, str], str], target)
+        name, value = action if isinstance(action, tuple) else (action, None)
+        element = self._ax_live(target, False)
+        if element is None or name not in element.actions or (name == "set_value" and value is None):
+            raise BackendError(f"Element does not support {name}")
+        if before_dispatch is not None:
+            before_dispatch()
+        if name == "set_value":
+            self.ax_elements = [replace(e, value=value) if e is element else e for e in self.ax_elements]
+        elif name == "focus":
+            self.ax_elements = [replace(e, focused=e is element) if e.window == element.window
+                                else e for e in self.ax_elements]
+        elif name == "select":
+            self.ax_elements = [replace(e, value=True) if e is element else e for e in self.ax_elements]
+        self._record("ax", identity, action)
+
+    def secure_regions(self, display_id: str) -> list[Rect]:
+        if not self.accessibility:
+            raise BackendError("accessibility unavailable")
+        return self.password_regions.get(display_id, []) + [
+            e.bounds for e in self.ax_elements if e.bounds is not None and is_secure(e) and valid_bounds(e.bounds)
+        ]
 
     def locked(self) -> bool:
         return self.screen_locked

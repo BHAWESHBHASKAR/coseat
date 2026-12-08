@@ -1,0 +1,1 @@
+"""SharedDesk co-presence benchmark."""

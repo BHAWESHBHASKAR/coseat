@@ -7,6 +7,7 @@
 #   "pyobjc-core==13.1; sys_platform == 'darwin'",
 #   "pyobjc-framework-Quartz==13.1; sys_platform == 'darwin'",
 #   "pyobjc-framework-Cocoa==13.1; sys_platform == 'darwin'",
+#   "pyobjc-framework-ApplicationServices==13.1; sys_platform == 'darwin'",
 #   "python-xlib==0.33; sys_platform == 'linux'",
 # ]
 # ///

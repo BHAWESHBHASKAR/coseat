@@ -10,7 +10,7 @@ Status (2026-12-08): Phase 0 done; Phase 1–4 partly built in Python (see table
 | 3 | Windows backend (SendInput tags, LL hooks + Raw Input, secure desktop/UIPI) with unit tests, CI job | Real-hardware run, UIA tree, browser password fields |
 | 4 | Linux X11 backend, 28/28 in Xvfb Docker incl. end-to-end through the tool layer | Wayland, AT-SPI tree, OSWorld |
 | 5–6 | — | all |
-Repo: https://github.com/BHAWESHBHASKAR/computer-use (public, empty)
+Repo: https://github.com/BHAWESHBHASKAR/computer-use
 Source today: `~/.claude/mcp/mac-computer/server.py` (538 lines, Python, macOS only)
 
 This plan merges three independent plans written from the same brief ([planning/BRIEF.md](planning/BRIEF.md)):

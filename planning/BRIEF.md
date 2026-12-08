@@ -45,7 +45,7 @@ Write your answer as markdown with these sections:
 5. **Benchmark plan**: exactly how we prove "better than all of them": which public benchmarks, which custom
    co-presence tests, which agents x models, metrics, how to run competitors on the same tasks fairly.
 6. **Phased roadmap** with effort estimates and the riskiest unknowns.
-7. **Critique**: AFTER writing your own plan, read `/Volumes/Portable Mac/computer-use/PLAN.md` (the first-draft
+7. **Critique**: AFTER writing your own plan, read `PLAN.md` (the first-draft
    plan) and list what it gets wrong or misses.
 
 ## Rules

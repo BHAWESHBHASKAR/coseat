@@ -40,5 +40,5 @@ dbus-run-session -- bash -c '
     WM_PID=$!
     trap "kill ${WM_PID} 2>/dev/null || true" EXIT
     sleep 0.5
-    python -m pytest -v tests/linux/test_linux_x11_unit.py tests/linux/test_linux_x11_live.py "$@"
+    python -m pytest -v tests/linux "$@"
 ' -- "$@"

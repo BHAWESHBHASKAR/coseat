@@ -26,6 +26,7 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/python
 RUN uv python install 3.12 \
     && uv venv --python 3.12 /opt/venv \
     && uv pip install --python /opt/venv/bin/python \
+        "mcp==1.30.0" \
         "pillow==13.0.0" \
         "python-xlib==0.33" \
         "pytest>=8"

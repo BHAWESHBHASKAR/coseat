@@ -42,14 +42,19 @@ macOS, Windows and Linux (X11).
 
 ## Install
 You need [uv](https://docs.astral.sh/uv/). On macOS, give the app that runs your agent
-Screen Recording, Accessibility and Input Monitoring permission.
+Screen Recording, Accessibility and Input Monitoring permission. On Linux, use an X11 session.
+
+**Claude Code** installs it as a plugin, which brings the MCP server and the `shared-desktop` skill:
+
+```text
+/plugin marketplace add BHAWESHBHASKAR/computer-use
+/plugin install mac-computer@computer-use
+```
+
+**Any other MCP client:** clone the repo, then register `server.py`.
 
 ```bash
 git clone https://github.com/BHAWESHBHASKAR/computer-use && cd computer-use
-```
-
-```bash
-claude mcp add mac-computer -- uv run --script "$PWD/server.py"
 ```
 
 ```bash
@@ -60,10 +65,39 @@ codex mcp add mac-computer -- uv run --script "$PWD/server.py"
 agy mcp add mac-computer -- uv run --script "$PWD/server.py"
 ```
 
-For Gemini CLI, add `{"mcpServers": {"mac-computer": {"command": "uv", "args": ["run", "--script", "/abs/path/server.py"]}}}`
-to `~/.gemini/settings.json`.
+```bash
+gemini mcp add -s user mac-computer uv run --script "$PWD/server.py"
+```
 
-The repo is also a package (`uv build` → `mac-computer` console script).
+```bash
+claude mcp add mac-computer -- uv run --script "$PWD/server.py"
+```
+
+**Skill for other agents:** copy `skills/shared-desktop` into the agent's skills folder.
+- Codex and Antigravity read `.agents/skills/` in a project, or `~/.agents/skills/` for every project.
+- Gemini CLI reads `~/.gemini/skills/`.
+
+The repo is also a Python package: `uv build`, then the `mac-computer` command.
+
+Notes:
+- **Linux:** if the server says `DISPLAY is not set`, your client is not passing it on. Add
+  `"env": {"DISPLAY": ":0"}` to the server entry.
+- **Codex headless:** `codex exec` refuses MCP tool calls unless approvals allow them.
+
+### Tested installs
+
+| Install route | Result |
+|---|---|
+| macOS, fresh clone, `uv run --script server.py` | 15 tools, `status` and `screenshot` work |
+| macOS, built wheel in a clean venv, `mac-computer` command | same |
+| Claude Code plugin from the marketplace | installs; server "✔ Connected"; skill listed |
+| Claude Code `claude mcp add` | "✔ Connected" |
+| Codex `exec` with the server | agent called `status` and got the result |
+| Antigravity `agy mcp add` (exact command above) | agent called `status` and got the result |
+| Codex and Antigravity reading `.agents/skills/shared-desktop` | skill found |
+| Gemini CLI `gemini mcp add` | config written; **not verified**, no Gemini login on the test machine |
+| Linux, clean `python:3.12-slim` + Xvfb, `uv run --script server.py` | 15 tools, X11 backend, input monitor alive, screenshot works |
+| Windows | **not tested yet** |
 
 ## Tools
 - `see`: element refs, plus an image when the tree is thin.

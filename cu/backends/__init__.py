@@ -15,8 +15,15 @@ def get_backend(*, on_pause: Callable[[str], None] | None = None) -> Backend:
     elif sys.platform == "win32":
         module, class_name = "windows", "WindowsBackend"
     elif sys.platform.startswith("linux"):
-        if not os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
-            raise BackendError("Linux requires an X11 session (DISPLAY set, WAYLAND_DISPLAY unset).")
+        if os.environ.get("WAYLAND_DISPLAY"):
+            raise BackendError(
+                "This is a Wayland session, which is not supported yet. Log in with an X11 "
+                "(\"Xorg\") session instead.")
+        if not os.environ.get("DISPLAY"):
+            raise BackendError(
+                "DISPLAY is not set, so no X11 display can be reached. Some MCP clients do not "
+                "pass it through: add \"env\": {\"DISPLAY\": \":0\"} (your display) to this "
+                "server's MCP config.")
         module, class_name = "linux_x11", "LinuxX11Backend"
     else:
         raise BackendError(f"No computer-use backend supports platform {sys.platform!r}.")

@@ -408,9 +408,13 @@ def test_linux_wayland_and_missing_backend_have_clear_errors(monkeypatch):
     monkeypatch.setattr(cu.backends, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setenv("DISPLAY", ":10")
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
-    with pytest.raises(BackendError, match="requires an X11 session"):
+    with pytest.raises(BackendError, match="Wayland session"):
         cu.backends.get_backend()
     monkeypatch.delenv("WAYLAND_DISPLAY")
+    monkeypatch.delenv("DISPLAY")
+    with pytest.raises(BackendError, match="DISPLAY is not set.*MCP config"):
+        cu.backends.get_backend()
+    monkeypatch.setenv("DISPLAY", ":10")
 
     def unavailable(name, package):
         raise ModuleNotFoundError(name)

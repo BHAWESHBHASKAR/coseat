@@ -1,0 +1,122 @@
+"""Preflight, staleness checks, and interruption for desktop actions."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+from cu.backends.base import Backend
+from cu.core.state import INPUT_LABELS, Front, State
+
+ActionKind = Literal["coords", "keys", "app"]
+USER_GRACE = 1.5
+WAIT_FOR_QUIET = 6.0
+
+
+class Interrupted(Exception):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.progress = ""
+
+
+@dataclass(frozen=True)
+class Action:
+    app: str
+    input_sequence: int
+    pause_sequence: int
+
+
+def _safety_refusal(backend: Backend, state: State) -> str | None:
+    if backend.locked():
+        return "Screen is locked. Ask the user to unlock."
+    if state.paused:
+        return "User paused you. Ask them to resume (use the hotkey or park mouse top-left again)."
+    if not backend.input_monitor_alive():
+        return ("Input monitor is down, so the user's actions cannot be seen; refusing to act. "
+                "Check input monitoring permission for the app running the agent.")
+    if backend.secure_input():
+        return ("Secure input is on (a password field is focused, or the state is unknown); the user "
+                "may be typing a password. Refusing all input. Ask the user to finish or click away.")
+    return None
+
+
+def _stale_reason(backend: Backend, state: State, kind: ActionKind, front: Front) -> str | None:
+    app, window = front
+    if kind == "coords":
+        frame = state.frame
+        reasons = []
+        if frame is None:
+            reasons.append("no screenshot taken yet")
+        else:
+            changes = [f"{state.user_counts[kind] - frame.input_counts[kind]} {INPUT_LABELS[kind]}"
+                       for kind in ("click", "key", "scroll")
+                       if state.user_counts[kind] > frame.input_counts[kind]]
+            if changes:
+                reasons.append("user did " + ", ".join(changes))
+            if front != frame.front:
+                reasons.append(f"front window changed to {app} — {window[:50]!r}")
+            if frame.display not in backend.displays():
+                reasons.append("the screenshot's display configuration changed")
+        if reasons:
+            return "Screen may differ from your last screenshot (" + "; ".join(reasons) + "). Take a new screenshot."
+    elif kind == "keys":
+        reasons = []
+        if front != state.observed_front or not app:
+            old_app, old_window = state.observed_front
+            reasons.append(f"front window is now {app} — {window[:50]!r}, "
+                           f"you last saw {old_app} — {old_window[:50]!r}")
+        clicks = state.user_counts["click"] - state.observed_clicks
+        if clicks:
+            reasons.append(f"user clicked {clicks}x since your last step (focus may have moved)")
+        if reasons:
+            return ("Keys would go somewhere you have not seen (" + "; ".join(reasons) +
+                    "). Call get_context or screenshot first.")
+    return None
+
+
+def preflight(backend: Backend, state: State, expect_app: str | None, kind: ActionKind) -> Action | str:
+    deadline = state.clock() + WAIT_FOR_QUIET
+    while True:
+        refusal = _safety_refusal(backend, state)
+        if refusal:
+            return refusal
+        with state.lock:
+            action = Action("", state.input_sequence, state.pause_sequence)
+            quiet = state.clock() - state.last_user_input >= USER_GRACE
+        if quiet and not backend.modifiers_held():
+            break
+        if state.clock() >= deadline:
+            return ("User is actively using the mouse/keyboard right now — did not act. "
+                    "Ask them or call wait_for_user.")
+        state.sleep(0.2)
+
+    live_app, live_window = backend.front()
+    verified = backend.front_verified()
+    if verified != live_app:
+        live_app, live_window = verified, "(unknown window)"
+    if expect_app and expect_app.strip().casefold() != live_app.strip().casefold():
+        return f"Expected '{expect_app}' in front but it is '{live_app}'. Take a screenshot / open_app first."
+    refusal = _stale_reason(backend, state, kind, (live_app, live_window))
+    if refusal:
+        return refusal
+    return Action(live_app, action.input_sequence, action.pause_sequence)
+
+
+def check(backend: Backend, state: State, action: Action, *, verify_front: bool = False) -> None:
+    if verify_front:
+        current = backend.front_verified()
+        if current != action.app:
+            raise Interrupted(f"the front app changed to '{current}'")
+    reason = None
+    if not backend.input_monitor_alive():
+        reason = "the input monitor went down"
+    elif backend.locked():
+        reason = "the screen locked"
+    elif backend.secure_input():
+        reason = "a password field got focus"
+    with state.lock:
+        if state.pause_sequence != action.pause_sequence or state.paused:
+            reason = "the user paused you"
+        elif state.input_sequence != action.input_sequence:
+            reason = "the user used the mouse/keyboard"
+    if reason:
+        raise Interrupted(reason)

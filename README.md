@@ -38,7 +38,7 @@ macOS, Windows and Linux (X11).
 | User vs agent vs other agent | yes (event tap) | yes (LL hooks + Raw Input) | yes (XInput2 raw + ledger) | — |
 | Secure-input detection | `IsSecureEventInputEnabled` + focused AX field | secure desktop, UIPI, `ES_PASSWORD`; **browser password fields not yet** | keyboard grab + AT-SPI | — |
 | Element tree (`see`/`act` refs) | AX | not yet (pixels) | not yet (pixels) | — |
-| Tested on | real Mac, live | unit tests (+ CI live job) | Xvfb in Docker, 28/28 | — |
+| Tested on | real Mac, live | CI runner desktop, live | Xvfb in Docker, 28/28 | — |
 
 ## Install
 You need [uv](https://docs.astral.sh/uv/). On macOS, give the app that runs your agent
@@ -97,7 +97,7 @@ Notes:
 | Codex and Antigravity reading `.agents/skills/shared-desktop` | skill found |
 | Gemini CLI `gemini mcp add` | config written; **not verified**, no Gemini login on the test machine |
 | Linux, clean `python:3.12-slim` + Xvfb, `uv run --script server.py` | 15 tools, X11 backend, input monitor alive, screenshot works |
-| Windows | **not tested yet** |
+| Windows (GitHub Actions runner desktop) | unit tests 115 passed; live tests pass: screen capture, typing into Notepad, own input recognized as the agent's. Not yet installed into an agent on Windows |
 
 ## Tools
 - `see`: element refs, plus an image when the tree is thin.
@@ -131,7 +131,7 @@ uv run python -m bench.sharedesk --backend fake --seed 0
 
 ## Honest limits
 - **Windows:**
-  - Not yet run on a real Windows desktop; it has unit tests only.
+  - Live-tested only on a CI runner desktop, not yet on a personal PC with an agent attached.
   - Browser and Electron password fields are not detected; this needs UIA `IsPassword`.
 - **Linux:**
   - No Wayland.

@@ -1,12 +1,12 @@
 {
-  "name": "computer-use",
+  "name": "coseat",
   "description": "Co-present computer-use tools that share the desktop with you.",
   "owner": {
     "name": "BHAWESHBHASKAR"
   },
   "plugins": [
     {
-      "name": "mac-computer",
+      "name": "coseat",
       "source": "./",
       "description": "Co-present computer use for macOS, Windows and Linux (X11)."
     }

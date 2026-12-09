@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" role="img" aria-labelledby="t">
+  <title id="t">coseat: two seats sharing one space</title>
+  <defs>
+    <clipPath id="you"><rect x="34" y="34" width="78" height="78" rx="18"/></clipPath>
+  </defs>
+  <rect width="180" height="180" rx="40" fill="#B7A5DB"/>
+  <rect x="34" y="34" width="78" height="78" rx="18" fill="#F3EFE6"/>
+  <rect x="68" y="68" width="78" height="78" rx="18" fill="#F3EFE6"/>
+  <rect x="68" y="68" width="78" height="78" rx="18" fill="#C9B8E8" clip-path="url(#you)"/>
+</svg>

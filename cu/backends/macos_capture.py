@@ -20,7 +20,7 @@ from PIL import Image as PILImage
 from PIL.Image import Image
 
 SOURCE = Path(__file__).with_name("macos_capture.swift")
-CACHE = Path(os.environ.get("CU_CACHE_DIR", Path.home() / "Library" / "Caches" / "computer-use"))
+CACHE = Path(os.environ.get("CU_CACHE_DIR", Path.home() / "Library" / "Caches" / "coseat"))
 REPLY_TIMEOUT = 2.0  # s for the reply header; the helper normally answers in ~40 ms
 
 

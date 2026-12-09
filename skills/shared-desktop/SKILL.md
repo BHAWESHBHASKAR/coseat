@@ -1,11 +1,11 @@
 ---
 name: shared-desktop
-description: Use when operating desktop apps on the user's computer through the mac-computer MCP tools (see, act, screenshot, click, type_text, key, status). Covers how to look, act in batches, read the "Since last step" report, and stop safely when the user is working at the same time.
+description: Use when operating desktop apps on the user's computer through the coseat MCP tools (see, act, screenshot, click, type_text, key, status). Covers how to look, act in batches, read the "Since last step" report, and stop safely when the user is working at the same time.
 ---
 
 # Using the shared desktop
 
-The user is at the same computer while you work. The `mac-computer` tools refuse anything that
+The user is at the same computer while you work. The `coseat` tools refuse anything that
 could fight them for the mouse and keyboard. Work with those refusals; do not try to get around them.
 
 ## Loop

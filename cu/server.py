@@ -416,7 +416,7 @@ class ComputerTools:
 
 
 def create_mcp(tools: ComputerTools) -> FastMCP:
-    mcp = FastMCP("mac-computer", instructions=INSTRUCTIONS)
+    mcp = FastMCP("coseat", instructions=INSTRUCTIONS)
     for tool in (tools.screenshot, tools.zoom, tools.see):
         mcp.add_tool(tool, structured_output=False)
     for tool in (
@@ -427,11 +427,16 @@ def create_mcp(tools: ComputerTools) -> FastMCP:
     return mcp
 
 
+def _env(name: str, legacy: str) -> str | None:
+    """Read a setting, accepting its name from before the rename to coseat."""
+    return os.environ.get(name, os.environ.get(legacy))
+
+
 def main() -> None:
     state = State(log=EventLog(
-        Path.home() / "Library/Logs/mac-computer.log",
-        enabled=os.environ.get("MAC_COMPUTER_LOG") == "1",
-        titles=os.environ.get("MAC_COMPUTER_LOG_TITLES") == "1",
+        Path.home() / "Library/Logs/coseat.log",
+        enabled=_env("COSEAT_LOG", "MAC_COMPUTER_LOG") == "1",
+        titles=_env("COSEAT_LOG_TITLES", "MAC_COMPUTER_LOG_TITLES") == "1",
     ))
     backend = get_backend(on_pause=state.toggle_pause)
     tools = ComputerTools(backend, state)

@@ -447,7 +447,7 @@ runpy.run_path({str(root / "server.py")!r}, run_name="__main__")
         async with stdio_client(params) as (read, write):
             async with ClientSession(read, write) as session:
                 initialized = await session.initialize()
-                assert initialized.serverInfo.name == "mac-computer"
+                assert initialized.serverInfo.name == "coseat"
                 listed = await session.list_tools()
                 schemas = {tool.name: tool.inputSchema for tool in listed.tools}
                 assert set(schemas) == {

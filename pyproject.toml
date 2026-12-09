@@ -1,5 +1,5 @@
 [project]
-name = "mac-computer"
+name = "coseat"
 version = "0.2.0a1"
 description = "Computer-use MCP server that shares the desktop safely with the human (macOS, Windows, Linux X11)"
 readme = "README.md"
@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-mac-computer = "cu.server:main"
+coseat = "cu.server:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

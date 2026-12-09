@@ -6,7 +6,7 @@ which means element refs where it has them and pixels otherwise. A simulated use
 desktop with plain keyboard events. The scenes were TextEdit with two documents side by side and a
 password dialog. Each test ran 3 times, and every count below is out of 3.
 
-Tools: **ours** (`mac-computer` 0.2.0a1), **HCU** (Microsoft Hybrid-Computer-Use 1.0.1, built from source),
+Tools: **ours** (coseat 0.2.0a1, then named `mac-computer`), **HCU** (Microsoft Hybrid-Computer-Use 1.0.1, built from source),
 **Cua** Driver 0.73.7 (Homebrew), **munim**-computer-use 0.17.1 (release binary), **agent360**
 computer-mcp 0.4.1 (npm), **domdomegg** computer-use-mcp 2.0.0 (npm).
 

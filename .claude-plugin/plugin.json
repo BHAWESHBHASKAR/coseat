@@ -1,13 +1,13 @@
 {
-  "name": "mac-computer",
+  "name": "coseat",
   "version": "0.2.0-alpha.1",
   "description": "Computer use that shares the desktop with you: sees and controls macOS, Windows and Linux (X11) apps, stops when you touch the mouse or keyboard, and refuses stale or blind actions.",
   "author": { "name": "BHAWESHBHASKAR", "url": "https://github.com/BHAWESHBHASKAR" },
-  "repository": "https://github.com/BHAWESHBHASKAR/computer-use",
+  "repository": "https://github.com/BHAWESHBHASKAR/coseat",
   "license": "Apache-2.0",
-  "keywords": ["computer-use", "desktop", "automation", "accessibility", "mcp"],
+  "keywords": ["coseat", "computer-use", "desktop", "automation", "accessibility", "mcp"],
   "mcpServers": {
-    "mac-computer": {
+    "coseat": {
       "command": "uv",
       "args": ["run", "--quiet", "--script", "${CLAUDE_PLUGIN_ROOT}/server.py"]
     }

@@ -1,6 +1,10 @@
-# mac-computer (working name), alpha
+<p align="center"><img src="assets/logo.svg" alt="coseat logo" width="128"></p>
 
-A computer-use MCP server that **shares the desktop with you** instead of taking it over.
+# coseat, alpha
+
+A computer-use MCP server that **shares the desktop with you** instead of taking it over: the
+agent takes the seat beside you, not your seat. (It was called `mac-computer` until it ran on
+Windows and Linux too.)
 It works with any MCP client (Claude Code, Codex, Antigravity, Gemini CLI, Cursor, …) on
 macOS, Windows and Linux (X11).
 
@@ -27,8 +31,8 @@ macOS, Windows and Linux (X11).
   up to 32 steps under one guard, with diffs and `until` waits. It falls back to pixels when the
   tree is thin.
 - **Masks password fields** in screenshots (macOS: secure text fields in the front app).
-- **Private by default.** No log unless `MAC_COMPUTER_LOG=1`. Window titles are redacted unless
-  `MAC_COMPUTER_LOG_TITLES=1`.
+- **Private by default.** No log unless `COSEAT_LOG=1`. Window titles are redacted unless
+  `COSEAT_LOG_TITLES=1`.
 
 ## Platform support
 
@@ -47,37 +51,37 @@ Screen Recording, Accessibility and Input Monitoring permission. On Linux, use a
 **Claude Code** installs it as a plugin, which brings the MCP server and the `shared-desktop` skill:
 
 ```text
-/plugin marketplace add BHAWESHBHASKAR/computer-use
-/plugin install mac-computer@computer-use
+/plugin marketplace add BHAWESHBHASKAR/coseat
+/plugin install coseat@coseat
 ```
 
 **Any other MCP client:** clone the repo, then register `server.py`.
 
 ```bash
-git clone https://github.com/BHAWESHBHASKAR/computer-use && cd computer-use
+git clone https://github.com/BHAWESHBHASKAR/coseat && cd coseat
 ```
 
 ```bash
-codex mcp add mac-computer -- uv run --script "$PWD/server.py"
+codex mcp add coseat -- uv run --script "$PWD/server.py"
 ```
 
 ```bash
-agy mcp add mac-computer -- uv run --script "$PWD/server.py"
+agy mcp add coseat -- uv run --script "$PWD/server.py"
 ```
 
 ```bash
-gemini mcp add -s user mac-computer uv run --script "$PWD/server.py"
+gemini mcp add -s user coseat uv run --script "$PWD/server.py"
 ```
 
 ```bash
-claude mcp add mac-computer -- uv run --script "$PWD/server.py"
+claude mcp add coseat -- uv run --script "$PWD/server.py"
 ```
 
 **Skill for other agents:** copy `skills/shared-desktop` into the agent's skills folder.
 - Codex and Antigravity read `.agents/skills/` in a project, or `~/.agents/skills/` for every project.
 - Gemini CLI: `~/.gemini/skills/` (not verified yet).
 
-The repo is also a Python package: `uv build`, then the `mac-computer` command.
+The repo is also a Python package: `uv build`, then the `coseat` command.
 
 Notes:
 - **Linux:** if the server says `DISPLAY is not set`, your client is not passing it on. Add
@@ -89,7 +93,7 @@ Notes:
 | Install route | Result |
 |---|---|
 | macOS, fresh clone, `uv run --script server.py` | 15 tools, `status` and `screenshot` work |
-| macOS, built wheel in a clean venv, `mac-computer` command | same |
+| macOS, built wheel in a clean venv, `coseat` command | same |
 | Claude Code plugin from the marketplace | installs; server "✔ Connected"; skill listed |
 | Claude Code `claude mcp add` | "✔ Connected" |
 | Codex `exec` with the server | agent called `status` and got the result |
@@ -124,7 +128,7 @@ Pass `expect_app` for anything that closes, deletes, sends or submits.
 Against five other computer-use servers on the same Mac, see [bench/compare/RESULTS.md](bench/compare/RESULTS.md).
 
 On macOS, screenshots go through a small ScreenCaptureKit helper that is compiled from
-`cu/backends/macos_capture.swift` on first use and cached in `~/Library/Caches/computer-use`. It needs
+`cu/backends/macos_capture.swift` on first use and cached in `~/Library/Caches/coseat`. It needs
 the Xcode command line tools (`xcode-select --install`). Without them, screenshots still work, but
 more slowly, through Quartz or the `screencapture` tool.
 

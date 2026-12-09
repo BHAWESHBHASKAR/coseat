@@ -11,7 +11,7 @@
 #   "python-xlib==0.33; sys_platform == 'linux'",
 # ]
 # ///
-"""Launch the computer-use MCP server over stdio."""
+"""Launch the coseat MCP server over stdio."""
 import sys
 from pathlib import Path
 

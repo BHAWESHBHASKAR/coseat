@@ -15,6 +15,11 @@ MAX_STEPS = 32
 _DIFF_LIMIT = 12
 _POINTER = {"click", "double_click", "right_click", "scroll"}
 _KINDS = _POINTER | {"type", "key", "set_value", "press", "wait"}
+_TEXT_WRITES = {"type", "set_value"}  # with a ref: accessibility writes, no focus/pointer/keys needed
+
+
+def _background(raw: object) -> bool:
+    return isinstance(raw, dict) and raw.get("do") in _TEXT_WRITES and isinstance(raw.get("ref"), str)
 StepStatus = Literal["verified", "delivered", "failed", "interrupted"]
 
 
@@ -102,6 +107,7 @@ class Batch:
         self.state = state
         self.ax = accessibility
         self.observation = observation
+        self.background = False
 
     def _snapshot(self) -> AXTree | None:
         if self.ax is not None and not self.backend.locked():
@@ -117,8 +123,15 @@ class Batch:
         if not 1 <= len(steps) <= MAX_STEPS:
             result.update(code="invalid_batch", detail="act requires 1 to 32 steps")
             return json.dumps(result)
+        # A batch of only ref-targeted text writes runs in the background: it does not wait for
+        # the user to stop, and works while another window is in front. Mixed batches use the
+        # normal foreground guards for every step.
+        self.background = self.observation is not None and all(map(_background, steps))
         try:
-            action = guard.preflight(self.backend, self.state, expect_app, "app")
+            if self.background:
+                action = guard.background_preflight(self.backend, self.state, expect_app, self.observation.front)
+            else:
+                action = guard.preflight(self.backend, self.state, expect_app, "app")
         except BackendError as exc:
             action = str(exc)
         if isinstance(action, str):
@@ -126,7 +139,7 @@ class Batch:
             result["code"] = "guard_refused"
             return json.dumps(result)
 
-        before = self._snapshot()
+        before = None if self.background else self._snapshot()  # background targets need not be in front
         latest = before
         for index, raw in enumerate(steps, 1):
             row, latest = self._step(index, raw, action, latest)
@@ -134,7 +147,7 @@ class Batch:
             if row["status"] in ("failed", "interrupted"):
                 break
         failed = results[-1]["status"] in {"failed", "interrupted"}
-        final = self._snapshot() if failed else latest
+        final = None if self.background else (self._snapshot() if failed else latest)
         completed = sum(row["status"] in ("delivered", "verified") for row in results)
         result.update(ok=completed == len(steps), completed=completed, diff=tree_diff(before, final))
         if failed:
@@ -142,15 +155,21 @@ class Batch:
         return json.dumps(result, ensure_ascii=True, separators=(",", ":"))
 
     def _check(self, action: guard.Action, *, dispatching: bool = True, verify_front: bool = False) -> None:
-        guard.check(self.backend, self.state, action, verify_front=verify_front, batch=True, dispatching=dispatching)
+        if self.background:
+            guard.check_background(self.backend, self.state, action)
+        else:
+            guard.check(self.backend, self.state, action, verify_front=verify_front, batch=True,
+                        dispatching=dispatching)
 
     def _ax_ref(self, ref: str, action: guard.Action) -> ObservedAccessibility:
-        if self.ax is None or self.observation is None or not self.observation.matches(action):
+        if self.ax is None or self.observation is None:
+            raise StaleRefError(ref)
+        if not self.background and not self.observation.matches(action):
             raise StaleRefError(ref)
         return self.ax
 
     def _target(self, ref: str, action: guard.Action, *, pointer: bool = False) -> Element:
-        element = self._ax_ref(ref, action).ax_resolve(ref, pointer=pointer)
+        element = self._ax_ref(ref, action).ax_resolve(ref, pointer=pointer, background=self.background)
         if element.secure or not element.enabled:
             raise BackendError("Element is disabled or secure")
         return element
@@ -181,7 +200,23 @@ class Batch:
             self._check(action, verify_front=verify)
             self.state.mark_agent_action()
 
-        if kind in {"press", "set_value"} or (
+        if kind in _TEXT_WRITES and ref is not None and self.background:
+            text = raw.get("text")
+            if not isinstance(text, str) or not text:
+                raise ValueError(f"{kind} requires nonempty text")
+            element = self._target(ref, action)
+            if guard.user_typing_in(self.state, element.focused):
+                raise guard.Interrupted("the user is typing in that field right now")
+            row["channel"] = "ax-background"
+            self._ax_ref(ref, action).ax_perform(
+                ref, ("insert" if kind == "type" else "set_value", text), before_dispatch=permit, background=True)
+        elif kind == "type" and ref is not None:
+            text = raw.get("text")
+            if not isinstance(text, str) or not text:
+                raise ValueError("type requires nonempty text")
+            row["channel"] = "ax"
+            self._ax_ref(ref, action).ax_perform(ref, ("insert", text), before_dispatch=permit)
+        elif kind in {"press", "set_value"} or (
             kind == "click" and ref is not None and "press" in self._target(ref, action).actions
         ):
             if ref is None:
@@ -287,7 +322,7 @@ class Batch:
                 raise ValueError("unsupported step action")
             row["do"] = kind
             ref = raw.get("ref")
-            if ref is not None and (not isinstance(ref, str) or kind not in _POINTER | {"press", "set_value"}
+            if ref is not None and (not isinstance(ref, str) or kind not in _POINTER | {"press", "type", "set_value"}
                                     or "x" in raw or "y" in raw):
                 raise ValueError("pass a ref or screenshot coordinates for a target")
             condition = _condition(raw["until"]) if "until" in raw else None
@@ -302,7 +337,7 @@ class Batch:
                     raise BackendError("until.gone target was not observed before dispatch")
             else:
                 present = False
-            if kind == "set_value" and ref is not None:
+            if kind in _TEXT_WRITES and ref is not None:
                 value_target = self._ax_ref(ref, action).ax_source_id(ref)
             else:
                 value_target = None
@@ -317,6 +352,8 @@ class Batch:
             status: StepStatus = "delivered"
             if condition is not None or self._effect(kind, before, after, value_target, raw.get("text"), action):
                 status = "verified"
+            elif kind in _TEXT_WRITES and ref is not None and self._written(ref, raw.get("text"), action):
+                status = "verified"
             row["status"] = status
         except guard.Interrupted as exc:
             row.update(status="interrupted", code="interrupted", detail=str(exc), progress=exc.progress)
@@ -325,6 +362,14 @@ class Batch:
                                                    else "dispatch_failed"), detail=str(exc))
         self.state.event("agent", f"act step {index} {row.get('do', 'invalid')}: {row['status']}")
         return row, after
+
+    def _written(self, ref: str, text: object, action: guard.Action) -> bool:
+        """Read the element back: did the text land? (Some apps accept the write and ignore it.)"""
+        try:
+            live = self._ax_ref(ref, action).ax_resolve(ref, background=True)
+        except BackendError:
+            return False
+        return isinstance(text, str) and isinstance(live.value, str) and text in live.value
 
     def _effect(
         self, kind: str, before: AXTree | None, after: AXTree | None, value_target: str | None,

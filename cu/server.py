@@ -124,9 +124,11 @@ class ComputerTools:
         return frame.point(x, y)
 
     def see(self, mode: Literal["auto", "tree", "image", "both"] = "auto",
-            find: str | None = None, max_nodes: int = 150) -> list[Image | str]:
+            find: str | None = None, max_nodes: int = 150, window: str | None = None) -> list[Image | str]:
         """Look at the front window. auto adds an image when the tree has fewer than three interactive elements.
         find filters element names and values. Use the returned refs with act. Image coordinates are display pixels.
+        window: read another window of the front app by its title, without bringing it forward (tree only).
+        Its refs work only for type/set_value steps, which write in the background.
         """
         with self._tool_lock:
             ax = self._accessibility
@@ -143,8 +145,11 @@ class ComputerTools:
                     front = self.backend.front()
                     observation = Observation.capture(self.state, front)
                     limit = max(1, min(max_nodes, MAX_AX_NODES))
-                    tree = ax.ax_tree(max_nodes=limit if find is None else MAX_AX_NODES)
-                    if observation != Observation.capture(self.state, self.backend.front()):
+                    tree = ax.ax_tree(window, max_nodes=limit if find is None else MAX_AX_NODES)
+                    if window is not None:
+                        # refs from a window that is not (necessarily) in front: background writes only
+                        observation = Observation.capture(self.state, (front[0], tree[0].window if tree else window))
+                    elif observation != Observation.capture(self.state, self.backend.front()):
                         ax.ax_forget()
                         raise BackendError("The desktop changed while reading the tree. Call see again.")
                     self._ax_observation = observation
@@ -156,7 +161,7 @@ class ComputerTools:
                     lines.extend(self._element_line(e) for e in selected)
                 except BackendError as exc:
                     lines.append(str(exc))
-            if mode in ("image", "both") or (mode == "auto" and interactive_count < 3):
+            if window is None and (mode in ("image", "both") or (mode == "auto" and interactive_count < 3)):
                 try:
                     image, info = self._screenshot(None)
                     content.append(image)
@@ -193,6 +198,8 @@ class ComputerTools:
         (a shortcut string or list of chord keys), and scroll accepts direction and amount.
         Optional until uses one of text, ref, gone (text or ref), or settle: true, plus timeout_ms.
         A wait with no until waits for settle.
+        Prefer type/set_value with a ref: a batch of only those writes the text through accessibility
+        without focus, pointer or keys, so it works in a background window while the user keeps working.
         """
         with self._tool_lock:
             batch = Batch(self.backend, self.state, self._accessibility, self._ax_observation)

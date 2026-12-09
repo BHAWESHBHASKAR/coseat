@@ -117,6 +117,48 @@ def preflight(backend: Backend, state: State, expect_app: str | None, kind: Acti
                   other_events=action.other_events, fast_app=fast_app, pointer_sequence=pointer_sequence)
 
 
+def background_preflight(backend: Backend, state: State, expect_app: str | None, observed: Front) -> Action | str:
+    """Preflight for accessibility text writes into an element the agent observed.
+
+    They use no pointer, keyboard events or focus, so the user being busy elsewhere, or a different
+    window being in front, does not block them. Everything else still does: lock, pause, a blind
+    input monitor, and secure input (a password may be being typed somewhere).
+    """
+    refusal = _safety_refusal(backend, state)
+    if refusal:
+        return refusal
+    app, _ = observed
+    if expect_app and expect_app.strip().casefold() != app.strip().casefold():
+        return f"Expected '{expect_app}' but your refs belong to '{app}'. Call see on the right window first."
+    with state.lock:
+        return Action(app, state.input_sequence, state.pause_sequence, front=observed,
+                      other_events=state.other_events)
+
+
+def check_background(backend: Backend, state: State, action: Action) -> None:
+    """Checked right before each background write. Ignores user input and front changes on purpose."""
+    reason = None
+    if not backend.input_monitor_alive():
+        reason = "the input monitor went down"
+    elif backend.locked():
+        reason = "the screen locked"
+    elif backend.secure_input():
+        reason = "a password field got focus"
+    with state.lock:
+        if state.pause_sequence != action.pause_sequence or state.paused:
+            reason = "the user paused you"
+    if reason:
+        raise Interrupted(reason)
+
+
+def user_typing_in(state: State, has_keyboard_focus: bool) -> bool:
+    """True if the user is probably typing into this very element: it has the keyboard focus
+    and the user just typed."""
+    with state.lock:
+        recent = state.clock() - state.last_user_input < USER_GRACE
+    return has_keyboard_focus and recent
+
+
 def check_observation(backend: Backend, state: State, action: Action, kind: ActionKind) -> None:
     reason = _stale_reason(backend, state, kind, action.front)
     if reason:

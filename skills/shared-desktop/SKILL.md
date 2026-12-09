@@ -17,6 +17,10 @@ could fight them for the mouse and keyboard. Work with those refusals; do not tr
    `[{"do":"click","ref":"e4"},{"do":"type","text":"hello"},{"do":"key","keys":"cmd+s","until":{"gone":"e4"}}]`
    - The result gives each step's status and a diff of what changed in the tree.
    - Prefer `press` and `set_value` on refs over pixel clicks.
+   - To enter text, send `type` (or `set_value`) with the field's `ref` and no click first. A batch made
+     only of those writes goes in through accessibility, without focus, pointer or keystrokes. It
+     still works if the user has switched windows or is typing elsewhere, and is refused only if
+     they are typing in that same field.
 4. Pass `expect_app` for anything that closes, deletes, sends or submits.
 
 Use pixels (`screenshot` → `click x,y` → `type_text`) only when `see` has no usable refs.

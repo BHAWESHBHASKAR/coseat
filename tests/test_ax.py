@@ -90,8 +90,9 @@ def test_front_window_only_and_search_prioritizes_interactive_elements(desktop):
     found = backend.ax_find("sav", role="button")
     assert [node.name for node in found] == ["Save"]
     assert backend.ax_find("sav", role="AXStaticText") == []
-    with pytest.raises(BackendError, match="front window"):
-        backend.ax_tree(window="Background")
+    assert [e.name for e in backend.ax_tree(window="Background")] == ["Other window"]
+    with pytest.raises(BackendError, match="No window"):
+        backend.ax_tree(window="Missing")
 
 
 def test_see_auto_falls_back_to_image_and_tree_counts_as_looking(desktop):
@@ -302,3 +303,122 @@ def test_oversized_batch_does_not_emit_input(desktop):
     tools, backend = desktop
     assert act(tools, *([{"do": "key", "keys": "tab"}] * 33))["code"] == "invalid_batch"
     assert backend.events == []
+
+
+# ---- background text writes: accessibility only, no focus, pointer or key events
+
+def field(id_: str, *, focused: bool = False, window: str = "Untitled") -> Element:
+    return Element(id_, "AXTextArea", "", "", (20, 30, 400, 200), True, focused, window,
+                   frozenset({"set_value"}), False)
+
+
+def test_background_type_completes_while_user_works_in_another_window(desktop):
+    tools, backend = desktop
+    backend.ax_elements = [field("doc")]
+    [tree] = tools.see(mode="tree")
+    ref = next(line.split()[0] for line in tree.splitlines() if "AXTextArea" in line)
+    # the user switches to another window and keeps typing there
+    backend.front_window = ("TextEdit", "Other")
+    backend.simulate_user_input("key")
+    result = act(tools, {"do": "type", "ref": ref, "text": "hello"}, {"do": "type", "ref": ref, "text": " world"})
+    assert result["ok"], result
+    assert [s["channel"] for s in result["steps"]] == ["ax-background"] * 2
+    assert [s["status"] for s in result["steps"]] == ["verified"] * 2
+    assert backend.ax_elements[0].value == "hello world"
+    # nothing went through the keyboard or the pointer
+    assert [e[0] for e in backend.events] == ["ax", "ax"]
+
+
+def test_background_set_value_replaces_text(desktop):
+    tools, backend = desktop
+    backend.ax_elements = [replace(field("doc"), value="old")]
+    [tree] = tools.see(mode="tree")
+    ref = next(line.split()[0] for line in tree.splitlines() if "AXTextArea" in line)
+    result = act(tools, {"do": "set_value", "ref": ref, "text": "new"})
+    assert result["ok"] and backend.ax_elements[0].value == "new"
+
+
+@pytest.mark.parametrize("block", ["secure", "paused", "locked"])
+def test_background_writes_still_refused_when_unsafe(desktop, block):
+    tools, backend = desktop
+    backend.ax_elements = [field("doc")]
+    [tree] = tools.see(mode="tree")
+    ref = next(line.split()[0] for line in tree.splitlines() if "AXTextArea" in line)
+    if block == "secure":
+        backend.secure = True
+    elif block == "paused":
+        tools.state.toggle_pause("test")
+    else:
+        backend.screen_locked = True
+    result = act(tools, {"do": "type", "ref": ref, "text": "x"})
+    assert not result["ok"] and result["code"] == "guard_refused"
+    assert backend.ax_elements[0].value == ""
+
+
+def test_background_write_refused_when_user_is_typing_in_that_field(desktop):
+    tools, backend = desktop
+    backend.ax_elements = [field("doc", focused=True)]
+    [tree] = tools.see(mode="tree")
+    ref = next(line.split()[0] for line in tree.splitlines() if "AXTextArea" in line)
+    backend.simulate_user_input("key")
+    result = act(tools, {"do": "type", "ref": ref, "text": "x"})
+    assert result["steps"][0]["status"] == "interrupted"
+    assert "typing in that field" in result["steps"][0]["detail"]
+    assert backend.ax_elements[0].value == ""
+
+
+def test_background_ref_goes_stale_when_its_element_is_gone(desktop):
+    tools, backend = desktop
+    backend.ax_elements = [field("doc")]
+    [tree] = tools.see(mode="tree")
+    ref = next(line.split()[0] for line in tree.splitlines() if "AXTextArea" in line)
+    backend.ax_elements = []  # window closed
+    result = act(tools, {"do": "type", "ref": ref, "text": "x"})
+    assert result["steps"][0]["code"] == "stale_ref"
+
+
+def test_mixed_batch_keeps_foreground_guards(desktop):
+    tools, backend = desktop
+    backend.ax_elements = [field("doc"), element("save", "Save")]
+    [tree] = tools.see(mode="tree")
+    ref = next(line.split()[0] for line in tree.splitlines() if "AXTextArea" in line)
+    save = next(line.split()[0] for line in tree.splitlines() if '"Save"' in line)
+    backend.simulate_user_input("key")  # the user is active: a batch that also presses a button must not run
+    result = act(tools, {"do": "type", "ref": ref, "text": "x"}, {"do": "press", "ref": save})
+    assert not result["ok"]
+    assert backend.events == []
+
+
+def test_background_write_allowed_when_field_is_focused_only_inside_a_background_window(desktop):
+    tools, backend = desktop
+    backend.ax_elements = [field("doc", focused=True)]  # focused within its own window
+    [tree] = tools.see(mode="tree")
+    ref = next(line.split()[0] for line in tree.splitlines() if "AXTextArea" in line)
+    backend.front_window = ("TextEdit", "Other")  # the user now types in another window of the same app
+    backend.simulate_user_input("key")
+    result = act(tools, {"do": "type", "ref": ref, "text": "x"})
+    assert result["ok"] and backend.ax_elements[0].value == "x"
+
+
+def test_see_a_background_window_and_write_into_it_while_user_types_elsewhere(desktop):
+    tools, backend = desktop
+    backend.ax_elements = [field("mine", window="agent.txt"), field("theirs", focused=True, window="user.txt")]
+    backend.front_window = ("TextEdit", "user.txt")  # the user is working in their own document
+    [tree] = tools.see(mode="tree", window="agent.txt")
+    refs = [line.split()[0] for line in tree.splitlines() if "AXTextArea" in line]
+    assert len(refs) == 1
+    backend.simulate_user_input("key")
+    result = act(tools, {"do": "type", "ref": refs[0], "text": "agent text"})
+    assert result["ok"], result
+    assert [e.value for e in backend.ax_elements] == ["agent text", ""]
+    assert [e[0] for e in backend.events] == ["ax"]
+
+
+def test_background_window_refs_cannot_drive_the_pointer_or_keys(desktop):
+    tools, backend = desktop
+    backend.ax_elements = [field("mine", window="agent.txt"), element("ok", "OK")]
+    backend.ax_elements[1] = replace(backend.ax_elements[1], window="agent.txt")
+    [tree] = tools.see(mode="tree", window="agent.txt")
+    ok = next(line.split()[0] for line in tree.splitlines() if '"OK"' in line)
+    result = act(tools, {"do": "press", "ref": ok})
+    assert not result["ok"] and backend.events == []

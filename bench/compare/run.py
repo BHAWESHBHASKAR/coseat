@@ -215,12 +215,12 @@ class Ours(Adapter):
         return dt, txt
 
     async def observe(self, doc):
-        txt, _, _, _ = await self.t.call("see", {"mode": "tree"})
+        txt, _, _, _ = await self.t.call("see", {"mode": "tree", "window": doc})
         ref = next((l.split()[0] for l in txt.splitlines() if "AXTextArea" in l), None)
         return ref
 
     async def act_type(self, ref, text):
-        steps = [{"do": "click", "ref": ref}, {"do": "type", "text": text}] if ref else [{"do": "type", "text": text}]
+        steps = [{"do": "type", "ref": ref, "text": text}] if ref else [{"do": "type", "text": text}]
         txt, _, dt, _ = await self.t.call("act", {"steps": steps, "expect_app": "TextEdit"})
         return dt, txt
 

@@ -386,9 +386,17 @@ class MacOSBackend(ObservedAccessibility):
         with objc.autorelease_pool():
             return self._accessibility.tree(max_nodes)
 
+    def _ax_read_window(self, max_nodes: int, title: str) -> AXTree:
+        with objc.autorelease_pool():
+            return self._accessibility.tree(max_nodes, title)
+
     def _ax_live(self, target: object, pointer: bool) -> Element | None:
         with objc.autorelease_pool():
             return self._accessibility.resolve(cast(NativeTarget, target), pointer)
+
+    def _ax_live_background(self, target: object) -> Element | None:
+        with objc.autorelease_pool():
+            return self._accessibility.resolve_background(cast(NativeTarget, target))
 
     def _ax_send(self, target: object, action: AXAction, before_dispatch: Callable[[], None] | None) -> None:
         with objc.autorelease_pool():

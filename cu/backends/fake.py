@@ -106,27 +106,51 @@ class FakeBackend(ObservedAccessibility):
         return AXTree(elements[:max_nodes], truncated=self.ax_truncated or len(elements) > max_nodes,
                       targets={e.id: (self.front_window, e.id) for e in elements[:max_nodes]})
 
+    def _ax_read_window(self, max_nodes: int, title: str) -> AXTree:
+        if not self.accessibility:
+            raise BackendError("accessibility unavailable")
+        chosen = [e for e in self.ax_elements if e.window == title]
+        if not chosen:
+            raise BackendError(f"No window of the front app matches {title!r}")
+        elements = sorted(chosen, key=lambda e: not interactive(e))
+        return AXTree(elements[:max_nodes], truncated=len(elements) > max_nodes,
+                      targets={e.id: ((self.front_window[0], title), e.id) for e in elements[:max_nodes]})
+
     def _ax_live(self, target: object, pointer: bool) -> Element | None:
         front, identity = cast(tuple[tuple[str, str], str], target)
         if not self.accessibility or self.front() != front or (pointer and identity in self.ax_occluded):
             return None
         return next((e for e in self._front_elements() if e.id == identity), None)
 
+    def _ax_live_background(self, target: object) -> Element | None:
+        _, identity = cast(tuple[tuple[str, str], str], target)
+        if not self.accessibility:
+            return None
+        element = next((e for e in self.ax_elements if e.id == identity), None)
+        # like macOS: "focused" means it has the keyboard focus right now, not just within its window
+        if element is not None and element.window not in (None, self.front_window[1]):
+            element = replace(element, focused=False)
+        return element
+
     def _ax_send(self, target: object, action: AXAction, before_dispatch: Callable[[], None] | None) -> None:
         _, identity = cast(tuple[tuple[str, str], str], target)
         name, value = action if isinstance(action, tuple) else (action, None)
-        element = self._ax_live(target, False)
-        if element is None or name not in element.actions or (name == "set_value" and value is None):
+        element = self._ax_live_background(target)
+        needs = "set_value" if name == "insert" else name
+        if element is None or needs not in element.actions or (name in ("set_value", "insert") and value is None):
             raise BackendError(f"Element does not support {name}")
         if before_dispatch is not None:
             before_dispatch()
         if name == "set_value":
-            self.ax_elements = [replace(e, value=value) if e is element else e for e in self.ax_elements]
+            self.ax_elements = [replace(e, value=value) if e.id == element.id else e for e in self.ax_elements]
+        elif name == "insert":
+            self.ax_elements = [replace(e, value=f"{e.value or ''}{value}") if e.id == element.id else e
+                                for e in self.ax_elements]
         elif name == "focus":
-            self.ax_elements = [replace(e, focused=e is element) if e.window == element.window
+            self.ax_elements = [replace(e, focused=e.id == element.id) if e.window == element.window
                                 else e for e in self.ax_elements]
         elif name == "select":
-            self.ax_elements = [replace(e, value=True) if e is element else e for e in self.ax_elements]
+            self.ax_elements = [replace(e, value=True) if e.id == element.id else e for e in self.ax_elements]
         self._record("ax", identity, action)
 
     def secure_regions(self, display_id: str) -> list[Rect]:

@@ -29,8 +29,9 @@ OnInput = Callable[[Who, InputKind, "tuple[int, int] | None"], None]
 MouseKind = Literal["move", "down", "up", "drag"]
 Button = Literal["left", "right", "middle"]
 Rect = tuple[float, float, float, float]  # x, y, width, height in virtual-desktop points
-AXActionName = Literal["press", "set_value", "focus", "select", "show_menu"]
-AXAction = AXActionName | tuple[Literal["set_value"], str]
+AXActionName = Literal["press", "set_value", "insert", "focus", "select", "show_menu"]
+# "insert" types text at the element's insertion point through accessibility, without keyboard focus.
+AXAction = AXActionName | tuple[Literal["set_value", "insert"], str]
 
 # Portable key names. Backends map these to native codes. Single printable characters
 # ("a", "1", "/", ...) are also valid and mean "the key that produces this character on the

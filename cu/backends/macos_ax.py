@@ -28,7 +28,8 @@ _REDACTION_ATTRS = ("AXRole", "AXSubrole", *_GEOMETRY, "AXChildren", "AXHidden")
 _REQUIRED = frozenset({"AXRole", "AXSubrole", "AXChildren"})  # must not be silently dropped
 _NO_VALUE = {-25205, -25206, -25212}  # attribute unsupported, action unsupported, no value
 _ACTIONS: dict[str, AXActionName] = {"AXPress": "press", "AXShowMenu": "show_menu"}
-_SET_ATTRIBUTES = {"focus": "AXFocused", "select": "AXSelected", "set_value": "AXValue"}
+_SET_ATTRIBUTES = {"focus": "AXFocused", "select": "AXSelected", "set_value": "AXValue",
+                   "insert": "AXSelectedText"}  # replaces the (empty) selection: types at the caret
 
 
 class _AXReadError(BackendError):
@@ -153,14 +154,26 @@ class MacAccessibility:
         except _AXReadError:
             return True
 
-    def tree(self, max_nodes: int) -> AXTree:
+    def _window_titled(self, deadline: float, pid: int, title: str) -> object:
+        windows = _elements(_attribute(deadline, ax.AXUIElementCreateApplication(pid), "AXWindows"))
+        named = [(w, _attribute(deadline, w, "AXTitle")) for w in windows]
+        found = [w for w, t in named if t == title] or [
+            w for w, t in named if isinstance(t, str) and title.casefold() in t.casefold()]
+        if len(found) != 1:
+            titles = [t for _, t in named if isinstance(t, str) and t]
+            raise BackendError(f"{'No' if not found else 'More than one'} window of the front app matches "
+                               f"{title!r}. Its windows: {titles[:10]}")
+        return found[0]
+
+    def tree(self, max_nodes: int, window_title: str | None = None) -> AXTree:
+        """The front window, or the front app's window titled window_title (in front or not)."""
         self._require()
         deadline = time.monotonic() + BUDGET
         pid = self._front_pid()
         if pid is None:
             return AXTree()
         try:
-            window = self._front(deadline, pid)
+            window = self._window_titled(deadline, pid, window_title) if window_title else self._front(deadline, pid)
         except _AXReadError:
             return AXTree(truncated=True)
         if window is None:
@@ -261,6 +274,40 @@ class MacAccessibility:
         except _AXReadError:
             return None
 
+    def resolve_background(self, target: NativeTarget) -> Element | None:
+        """Live element in a window that need not be in front: same app, same window, not hidden,
+        not under a sheet. Used only for accessibility text writes, which need no focus."""
+        if not self.available():
+            return None
+        deadline = time.monotonic() + BUDGET
+        try:
+            app = ax.AXUIElementCreateApplication(target.pid)
+            windows = _elements(_attribute(deadline, app, "AXWindows"))
+            if not any(CFEqual(window, target.window) for window in windows):
+                return None
+            window_attrs = _attributes(deadline, target.window, ("AXTitle", "AXSheets"))
+            attrs = _attributes(deadline, target.element,
+                                (*_IDENTITY, "AXEnabled", "AXFocused", "AXWindow", "AXHidden", "AXValue"))
+            if attrs.get("AXHidden"):
+                return None
+            owner = attrs.get("AXWindow")
+            if owner is None:
+                if not self._descends_from(deadline, target.element, [target.window]):
+                    return None
+            elif not isinstance(owner, ax.AXUIElementRef) or not CFEqual(owner, target.window):
+                return None
+            sheets = _elements(window_attrs.get("AXSheets"))
+            if sheets and not self._descends_from(deadline, target.element, sheets):
+                return None
+            title = window_attrs.get("AXTitle")
+            element = _element("", attrs, str(title) if isinstance(title, str) else None)
+            # AXFocused is per window; what matters is whether keystrokes go here right now
+            focused = self._front_pid() == target.pid and CFEqual(
+                _attribute(deadline, app, "AXFocusedUIElement"), target.element)
+            return replace(element, focused=bool(focused))
+        except _AXReadError:
+            return None
+
     def _descends_from(self, deadline: float, handle: object, roots: list) -> bool:
         for _ in range(16):
             if handle is None:
@@ -274,8 +321,8 @@ class MacAccessibility:
         self, target: NativeTarget, action: AXAction, before_dispatch: Callable[[], None] | None,
     ) -> None:
         name, value = action if isinstance(action, tuple) else (action, True)
-        if action == "set_value":
-            raise BackendError("set_value requires a text value")
+        if action in ("set_value", "insert"):
+            raise BackendError(f"{action} requires a text value")
         handle = target.element
         status = ax.AXUIElementSetMessagingTimeout(handle, TIMEOUT)
         if not status:

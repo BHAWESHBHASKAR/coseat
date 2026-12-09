@@ -65,17 +65,18 @@ class ObservedAccessibility:
     def ax_forget(self) -> None:
         self._ax_refs.clear()
 
-    def ax_snapshot(self, max_nodes: int = MAX_AX_NODES) -> AXTree:
-        """Read current state without replacing the agent's observation or its refs."""
-        tree = self._ax_read(max(1, min(max_nodes, MAX_AX_NODES)))
+    def ax_snapshot(self, max_nodes: int = MAX_AX_NODES, *, window: str | None = None) -> AXTree:
+        """Read current state without replacing the agent's observation or its refs.
+        window: read that window of the front app instead of the front window (for background writes)."""
+        limit = max(1, min(max_nodes, MAX_AX_NODES))
+        tree = self._ax_read(limit) if window is None else self._ax_read_window(limit, window)
         return AXTree(sorted(map(private_element, tree), key=lambda e: not interactive(e)),
                       truncated=tree.truncated, targets=tree.targets)
 
     def ax_tree(self, window: str | None = None, max_nodes: int = MAX_AX_NODES) -> AXTree:
+        """The front window, or the front app's window titled window (it need not be in front)."""
         self.ax_forget()
-        tree = self.ax_snapshot(max_nodes)
-        if window is not None and (not tree or not any(e.window == window for e in tree)):
-            raise BackendError("Only the front window is available for accessibility")
+        tree = self.ax_snapshot(max_nodes, window=window)
         self._ax_observation += 1
         nodes = []
         for element in tree:
@@ -91,16 +92,19 @@ class ObservedAccessibility:
     def ax_source_id(self, element_id: str) -> str:
         return self._reference(element_id)[0].id
 
-    def ax_resolve(self, element_id: str, *, pointer: bool = False) -> Element:
-        element, _ = self._resolve(element_id, pointer=pointer)
+    def ax_resolve(self, element_id: str, *, pointer: bool = False, background: bool = False) -> Element:
+        element, _ = self._resolve(element_id, pointer=pointer, background=background)
         return element
 
     def ax_perform(
         self, element_id: str, action: AXAction, *, before_dispatch: Callable[[], None] | None = None,
+        background: bool = False,
     ) -> None:
+        """background=True: the element may be in a window that is no longer in front; it must still
+        exist in the same window, unchanged, and not be covered by a sheet."""
         if not self._ax_available():
             raise BackendError("accessibility unavailable")
-        element, target = self._resolve(element_id)
+        element, target = self._resolve(element_id, background=background)
         if not element.enabled or is_secure(element):
             raise BackendError("Element is disabled or secure")
         self._ax_send(target, action, before_dispatch)
@@ -111,25 +115,32 @@ class ObservedAccessibility:
         except KeyError:
             raise StaleRefError(element_id) from None
 
-    def _resolve(self, ref: str, *, pointer: bool = False) -> tuple[Element, object]:
+    def _resolve(self, ref: str, *, pointer: bool = False, background: bool = False) -> tuple[Element, object]:
         original, target = self._reference(ref)
-        live = self._ax_live(target, pointer)
+        live = self._ax_live_background(target) if background else self._ax_live(target, pointer)
         if live is not None:
             live = private_element(live)
-            if (live.role, live.name, live.bounds, live.window, live.secure) == (
-                original.role, original.name, original.bounds, original.window, original.secure,
-            ):
+            same = (live.role, live.name, live.window, live.secure) == (
+                original.role, original.name, original.window, original.secure)
+            # a background window may have been moved, so its bounds are not part of its identity
+            if same and (background or live.bounds == original.bounds):
                 return live, target
         raise StaleRefError(ref)
 
     def _ax_read(self, max_nodes: int) -> AXTree:
         raise BackendError("accessibility unavailable")
 
+    def _ax_read_window(self, max_nodes: int, title: str) -> AXTree:
+        raise BackendError("reading a background window is not supported here")
+
     def _ax_available(self) -> bool:
         return False
 
     def _ax_live(self, target: object, pointer: bool) -> Element | None:
         raise BackendError("accessibility unavailable")
+
+    def _ax_live_background(self, target: object) -> Element | None:
+        raise BackendError("background delivery unavailable")
 
     def _ax_send(self, target: object, action: AXAction, before_dispatch: Callable[[], None] | None) -> None:
         raise BackendError("accessibility unavailable")

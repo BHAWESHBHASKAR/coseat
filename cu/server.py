@@ -12,7 +12,9 @@ from pathlib import Path
 from typing import Literal
 
 from mcp.server.fastmcp import FastMCP, Image
-from PIL import ImageDraw
+from concurrent.futures import ThreadPoolExecutor
+
+from PIL import Image as PILImage, ImageDraw
 
 from cu.backends import get_backend
 from cu.backends.ax import MAX_AX_NODES, ObservedAccessibility, interactive, matches
@@ -44,6 +46,7 @@ class ComputerTools:
         self.backend = backend
         self.state = state if state is not None else State()
         self._tool_lock = threading.RLock()
+        self._capturer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="capture")
         self._sample_lock = threading.Lock()
         self._stop = threading.Event()
         self._accessibility = backend if isinstance(backend, ObservedAccessibility) else None
@@ -225,22 +228,28 @@ class ComputerTools:
             counts = self.state.user_counts.copy()
             peers = self.state.peer_counts.copy()
         front = self.backend.front()
-        before = redaction.secure_regions(self.backend, selected)
-        full = self.backend.capture(selected.id)
-        regions = before + redaction.secure_regions(self.backend, selected)
+        # Capture and the password-field scan overlap. The capture starts first, so the scan ends
+        # after the capture began: any password field on screen during the capture, other than one
+        # shown for less than the scan's own ~40 ms, is found and blacked out.
+        capture = self._capturer.submit(self.backend.capture, selected.id)
+        regions = redaction.secure_regions(self.backend, selected)
+        full = capture.result()
         if front != self.backend.front() or selected not in self.backend.displays():
             raise BackendError("The front window or display changed during capture. Take a new screenshot.")
         masks = redaction.pixel_masks(full, selected, regions)
         source = (0, 0, full.width, full.height)
         redaction.black_out(full, masks, source)
         width, height = selected.width, selected.height
-        img = full.resize((width, height)) if full.size != (width, height) else full.copy()
+        scale = min(1.0, MAX_EDGE / max(width, height))
+        size = (max(1, round(width * scale)), max(1, round(height * scale)))
+        # one resize straight to the final size (a Retina capture is ~2x the display's points)
+        img = full.resize(size, PILImage.BILINEAR, reducing_gap=2.0) if full.size != size else full.copy()
         mx, my = self.backend.pointer()
         mx, my = mx - selected.x, my - selected.y
         if 0 <= mx < width and 0 <= my < height:
-            ImageDraw.Draw(img).ellipse((mx - 12, my - 12, mx + 12, my + 12), outline=(255, 0, 0), width=3)
-        img.thumbnail((MAX_EDGE, MAX_EDGE))
-        redaction.black_out(img, masks, source)
+            px, py, r = mx * size[0] / width, my * size[1] / height, 12 * scale
+            ImageDraw.Draw(img).ellipse((px - r, py - r, px + r, py + r), outline=(255, 0, 0), width=3)
+        redaction.black_out(img, masks, source)  # keep mask edges hard after resampling
         frame = Frame(full, selected, img.size, front, counts, peer_counts=peers, masks=masks)
         data = io.BytesIO()
         encoding = "png" if masks else "jpeg"

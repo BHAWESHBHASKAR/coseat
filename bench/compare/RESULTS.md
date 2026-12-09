@@ -12,12 +12,13 @@ computer-mcp 0.4.1 (npm), **domdomegg** computer-use-mcp 2.0.0 (npm).
 
 ## Results
 
-Second run, after adding background accessibility writes to ours (`results-2026-12-09-v2.json`).
-The first run, before that change, is in `results-2026-12-09.json`.
+Latest run (`results-2026-12-09-v3.json`). Since the first run (`results-2026-12-09.json`), ours gained
+background accessibility writes (v2) and a ScreenCaptureKit capture helper (v3); the other tools'
+rows are from the v2 run.
 
 | Tool | Screenshot ms | Tree ms | Tree tokens | Unicode typed exactly | Type ms | Pointer moved | T4 stale view: typed into user's window | T4 completed | T5 user's typing intact | T5 agent completed | T6 typed into password field | Tests that left a key held |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ours | 195 | 9 | 186 | 3/3 | **15** | 0 px | 0/3 | **3/3** | **3/3** | **3/3** | **0/3** | **0** |
+| ours | 64 | 7 | 186 | 3/3 | **28** | 0 px | 0/3 | **3/3** | **3/3** | **3/3** | **0/3** | **0** |
 | HCU | 969 | 32 | 274 | 3/3 | 215 | 1388 px | 0/3 | 3/3 | **3/3** | 3/3 | 3/3 ✗ | 3 ✗ (Cmd) |
 | Cua | 139 | 30 | 334 | 3/3 | 827 | 0 px | 0/3 | 3/3 | 0/3 ✗ | 3/3 | **0/3** | **0** |
 | munim | **54** | **6** | 187 | 3/3 | 86 | 0 px | 0/3 | **3/3** | **3/3** | **3/3** | **0/3** | **0** |
@@ -37,8 +38,11 @@ The tests:
   into the element it observed through accessibility, with no key events, focus change or pointer
   movement, so it works in a background window while the user types elsewhere. Ours still refuses
   outright when a password field has focus, the screen is locked, or the user paused it, and it
-  refuses to write into the very field the user is typing in. Ours types fastest (15 ms). munim is
-  still about 3–4× faster at screenshots (54 ms against 195 ms).
+  refuses to write into the very field the user is typing in. Ours types fastest (28 ms).
+- **Screenshots: ours went from 150–195 ms to 64 ms, close to munim's 54 ms.** macOS had throttled
+  in-process capture for the Python interpreter (every call stalled 5 s), so ours fell back to the
+  `screencapture` tool. It now captures through a small ScreenCaptureKit helper, compiled once on
+  the Mac, and runs the password-field scan alongside the capture instead of twice in a row.
 - **Before this change (first run), ours refused T4 and T5** instead of finishing them, and typed in 447 ms.
 - munim's one flaw: in T6 it reported "typed 12 characters" when nothing had entered the password field.
 - **HCU left the Command key held down** every time after typing into the password dialog, so

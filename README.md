@@ -115,10 +115,18 @@ Pass `expect_app` for anything that closes, deletes, sends or submits.
 
 | | before (v0) | now |
 |---|---|---|
-| Screenshot round trip | 159 ms capture | 44–70 ms |
+| Screenshot round trip | 159 ms capture | ~64 ms (ScreenCaptureKit helper) |
 | `see` (AX tree, TextEdit) | — | 60 ms |
 | Fixed post-action sleep | 350 ms | adaptive settle, ~160–200 ms |
 | Background subprocess spawns | ~20/s | 0 (only at decision points) |
+| Typing text into a field | key events | 15–30 ms, via accessibility in the background |
+
+Against five other computer-use servers on the same Mac, see [bench/compare/RESULTS.md](bench/compare/RESULTS.md).
+
+On macOS, screenshots go through a small ScreenCaptureKit helper that is compiled from
+`cu/backends/macos_capture.swift` on first use and cached in `~/Library/Caches/computer-use`. It needs
+the Xcode command line tools (`xcode-select --install`). Without them, screenshots still work, but
+more slowly, through Quartz or the `screencapture` tool.
 
 **SharedDesk** is the co-presence benchmark in [bench/sharedesk](bench/sharedesk): 12 scripted
 scenarios on a virtual clock, using the fake backend. Over seeds 0–4 it recorded 0 interference

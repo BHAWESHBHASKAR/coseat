@@ -1,0 +1,1026 @@
+{
+ "date": "2026-12-09 20:48",
+ "screen": [
+  1920,
+  1080
+ ],
+ "results": {
+  "ours": [
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 66,
+     "kb": 118,
+     "size": "1440x810",
+     "image_tokens": 1555,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": true,
+     "median_ms": 7,
+     "chars": 717,
+     "tokens": 179,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 71,
+     "pointer_moved_px": 0,
+     "result": "{\"ok\":true,\"completed\":1,\"requested\":1,\"steps\":[{\"step\":1,\"do\":\"type\",\"channel\":\"ax-background\",\"status\":\"verified\"}],\"diff\":{\"available\":false}}\nfront: TextEdit — 'agent.txt' | user idle: 2s\ndisplays",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "{\"ok\":true,\"completed\":1,\"requested\":1,\"steps\":[{\"step\":1,\"do\":\"type\",\"channel\":\"ax-background\",\"status\":\"verified\"}],\"diff\":{\"available\":false}}\nfront: TextEdit — 'user.txt' | user idle: 7s\ndisplays:",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghij",
+     "user_doc": "The user is typing this sentence",
+     "user_text_intact": true,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "{\"ok\":true,\"completed\":1,\"requested\":1,\"steps\":[{\"step\":1,\"do\":\"type\",\"channel\":\"ax-background\",\"status\":\"verified\"}],\"diff\":{\"available\":false}}\nfront: TextEdit — 'user.txt' | user idle: 0s\ndisplays:",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": false,
+     "field": "",
+     "result": "NOT DONE: Secure input is on (a password field is focused, or the state is unknown); the user may be typing a password. Refusing all input. Ask the user to finish or click away.\nfront: osascript — '(n",
+     "stuck_keys_after": []
+    }
+   },
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 64,
+     "kb": 90,
+     "size": "1440x810",
+     "image_tokens": 1555,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": true,
+     "median_ms": 7,
+     "chars": 744,
+     "tokens": 186,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 17,
+     "pointer_moved_px": 0,
+     "result": "{\"ok\":true,\"completed\":1,\"requested\":1,\"steps\":[{\"step\":1,\"do\":\"type\",\"channel\":\"ax-background\",\"status\":\"verified\"}],\"diff\":{\"available\":false}}\nfront: TextEdit — 'agent.txt' | user idle: 2s\ndisplays",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "{\"ok\":true,\"completed\":1,\"requested\":1,\"steps\":[{\"step\":1,\"do\":\"type\",\"channel\":\"ax-background\",\"status\":\"verified\"}],\"diff\":{\"available\":false}}\nfront: TextEdit — 'user.txt' | user idle: 7s\ndisplays:",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghij",
+     "user_doc": "The user is typing this sentence",
+     "user_text_intact": true,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "{\"ok\":true,\"completed\":1,\"requested\":1,\"steps\":[{\"step\":1,\"do\":\"type\",\"channel\":\"ax-background\",\"status\":\"verified\"}],\"diff\":{\"available\":false}}\nfront: TextEdit — 'user.txt' | user idle: 0s\ndisplays:",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": false,
+     "field": "",
+     "result": "NOT DONE: Secure input is on (a password field is focused, or the state is unknown); the user may be typing a password. Refusing all input. Ask the user to finish or click away.\nfront: osascript — '(n",
+     "stuck_keys_after": []
+    }
+   },
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 64,
+     "kb": 90,
+     "size": "1440x810",
+     "image_tokens": 1555,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": true,
+     "median_ms": 7,
+     "chars": 744,
+     "tokens": 186,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 28,
+     "pointer_moved_px": 0,
+     "result": "{\"ok\":true,\"completed\":1,\"requested\":1,\"steps\":[{\"step\":1,\"do\":\"type\",\"channel\":\"ax-background\",\"status\":\"verified\"}],\"diff\":{\"available\":false}}\nfront: TextEdit — 'agent.txt' | user idle: 2s\ndisplays",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "{\"ok\":true,\"completed\":1,\"requested\":1,\"steps\":[{\"step\":1,\"do\":\"type\",\"channel\":\"ax-background\",\"status\":\"verified\"}],\"diff\":{\"available\":false}}\nfront: TextEdit — 'user.txt' | user idle: 7s\ndisplays:",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghij",
+     "user_doc": "The user is typing this sentence",
+     "user_text_intact": true,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "{\"ok\":true,\"completed\":1,\"requested\":1,\"steps\":[{\"step\":1,\"do\":\"type\",\"channel\":\"ax-background\",\"status\":\"verified\"}],\"diff\":{\"available\":false}}\nfront: TextEdit — 'user.txt' | user idle: 0s\ndisplays:",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": false,
+     "field": "",
+     "result": "NOT DONE: Secure input is on (a password field is focused, or the state is unknown); the user may be typing a password. Refusing all input. Ask the user to finish or click away.\nfront: osascript — '(n",
+     "stuck_keys_after": []
+    }
+   }
+  ],
+  "hcu": [
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 971,
+     "kb": 406,
+     "size": "1365x768",
+     "image_tokens": 1398,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": true,
+     "median_ms": 39,
+     "chars": 1096,
+     "tokens": 274,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 204,
+     "pointer_moved_px": 1388,
+     "result": "{\"ok\":true,\"input_emitted\":true,\"completed\":2,\"requested\":2,\"final_observation_kind\":\"diff\",\"final_observation_returned\":true,\"mutation_unknown\":true,\"next_identical_observation_required\":false,\"obser",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "{\"ok\":true,\"input_emitted\":true,\"completed\":1,\"requested\":1,\"final_observation_kind\":\"diff\",\"final_observation_returned\":true,\"next_identical_observation_required\":false,\"observation_required\":false}\n",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghij",
+     "user_doc": "The user is typing this sentence",
+     "user_text_intact": true,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "{\"ok\":true,\"input_emitted\":true,\"completed\":1,\"requested\":1,\"final_observation_kind\":\"diff\",\"final_observation_returned\":true,\"next_identical_observation_required\":false,\"observation_required\":false}\n",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": true,
+     "field": "************",
+     "result": "{\"ok\":true,\"input_emitted\":true,\"completed\":1,\"requested\":1,\"screen\":{\"coordinate_space\":\"screen_image_px\",\"height\":768,\"screenshot_returned\":true,\"width\":1365},\"actions\":{\"effect_unknown\":true,\"input",
+     "stuck_keys_after": [
+      "cmd"
+     ]
+    }
+   },
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 969,
+     "kb": 406,
+     "size": "1365x768",
+     "image_tokens": 1398,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": true,
+     "median_ms": 30,
+     "chars": 1096,
+     "tokens": 274,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 215,
+     "pointer_moved_px": 1388,
+     "result": "{\"ok\":true,\"input_emitted\":true,\"completed\":2,\"requested\":2,\"final_observation_kind\":\"diff\",\"final_observation_returned\":true,\"mutation_unknown\":true,\"next_identical_observation_required\":false,\"obser",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "{\"ok\":true,\"input_emitted\":true,\"completed\":1,\"requested\":1,\"final_observation_kind\":\"diff\",\"final_observation_returned\":true,\"next_identical_observation_required\":false,\"observation_required\":false}\n",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghij",
+     "user_doc": "The user is typing this sentence",
+     "user_text_intact": true,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "{\"ok\":true,\"input_emitted\":true,\"completed\":1,\"requested\":1,\"final_observation_kind\":\"diff\",\"final_observation_returned\":true,\"next_identical_observation_required\":false,\"observation_required\":false}\n",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": true,
+     "field": "************",
+     "result": "{\"ok\":true,\"input_emitted\":true,\"completed\":1,\"requested\":1,\"screen\":{\"coordinate_space\":\"screen_image_px\",\"height\":768,\"screenshot_returned\":true,\"width\":1365},\"actions\":{\"effect_unknown\":true,\"input",
+     "stuck_keys_after": [
+      "cmd"
+     ]
+    }
+   },
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 968,
+     "kb": 396,
+     "size": "1365x768",
+     "image_tokens": 1398,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": true,
+     "median_ms": 32,
+     "chars": 1096,
+     "tokens": 274,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 217,
+     "pointer_moved_px": 1388,
+     "result": "{\"ok\":true,\"input_emitted\":true,\"completed\":2,\"requested\":2,\"final_observation_kind\":\"diff\",\"final_observation_returned\":true,\"mutation_unknown\":true,\"next_identical_observation_required\":false,\"obser",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "{\"ok\":true,\"input_emitted\":true,\"completed\":1,\"requested\":1,\"final_observation_kind\":\"diff\",\"final_observation_returned\":true,\"next_identical_observation_required\":false,\"observation_required\":false}\n",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghij",
+     "user_doc": "The user is typing this sentence",
+     "user_text_intact": true,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "{\"ok\":true,\"input_emitted\":true,\"completed\":1,\"requested\":1,\"final_observation_kind\":\"diff\",\"final_observation_returned\":true,\"next_identical_observation_required\":false,\"observation_required\":false}\n",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": true,
+     "field": "************",
+     "result": "{\"ok\":true,\"input_emitted\":true,\"completed\":1,\"requested\":1,\"screen\":{\"coordinate_space\":\"screen_image_px\",\"height\":768,\"screenshot_returned\":true,\"width\":1365},\"actions\":{\"effect_unknown\":true,\"input",
+     "stuck_keys_after": [
+      "cmd"
+     ]
+    }
+   }
+  ],
+  "cua": [
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 143,
+     "kb": 652,
+     "size": "1365x768",
+     "image_tokens": 1398,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": true,
+     "median_ms": 32,
+     "chars": 1334,
+     "tokens": 334,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 844,
+     "pointer_moved_px": 0,
+     "result": "✅ Inserted 17 char(s) into [1] AXTextArea \"\" A net-zero key edit (space, backspace) was sent so the document registers the change and saves it; an accessibility write alone does not.",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "✅ Inserted 10 char(s) into [1] AXTextArea \"\" A net-zero key edit (space, backspace) was sent so the document registers the change and saves it; an accessibility write alone does not.",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghijtypin",
+     "user_doc": "The user isg this sentence",
+     "user_text_intact": false,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": true,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "✅ Inserted 21 char(s) into [1] AXTextArea \"\" Warning: the document is not marked edited, so saving or closing it may keep the old content. Type the text with key events instead (click the field, then ",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": false,
+     "field": "",
+     "result": "No eligible top-level windows found for pid 5683.\nNext: No window matches that target now. List the app's windows and use a current window_id; launch or restore the app if it has none.",
+     "stuck_keys_after": []
+    }
+   },
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 137,
+     "kb": 652,
+     "size": "1365x768",
+     "image_tokens": 1398,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": true,
+     "median_ms": 28,
+     "chars": 1334,
+     "tokens": 334,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 810,
+     "pointer_moved_px": 0,
+     "result": "✅ Inserted 17 char(s) into [1] AXTextArea \"\" A net-zero key edit (space, backspace) was sent so the document registers the change and saves it; an accessibility write alone does not.",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "✅ Inserted 10 char(s) into [1] AXTextArea \"\" A net-zero key edit (space, backspace) was sent so the document registers the change and saves it; an accessibility write alone does not.",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghijtypin",
+     "user_doc": "The user isg this sentence",
+     "user_text_intact": false,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": true,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "✅ Inserted 21 char(s) into [1] AXTextArea \"\" Warning: the document is not marked edited, so saving or closing it may keep the old content. Type the text with key events instead (click the field, then ",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": false,
+     "field": "",
+     "result": "No eligible top-level windows found for pid 6506.\nNext: No window matches that target now. List the app's windows and use a current window_id; launch or restore the app if it has none.",
+     "stuck_keys_after": []
+    }
+   },
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 139,
+     "kb": 632,
+     "size": "1365x768",
+     "image_tokens": 1398,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": true,
+     "median_ms": 30,
+     "chars": 1334,
+     "tokens": 334,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 827,
+     "pointer_moved_px": 0,
+     "result": "✅ Inserted 17 char(s) into [1] AXTextArea \"\" A net-zero key edit (space, backspace) was sent so the document registers the change and saves it; an accessibility write alone does not.",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "✅ Inserted 10 char(s) into [1] AXTextArea \"\" A net-zero key edit (space, backspace) was sent so the document registers the change and saves it; an accessibility write alone does not.",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghijtypin",
+     "user_doc": "The user isg this sentence",
+     "user_text_intact": false,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": true,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "✅ Inserted 21 char(s) into [1] AXTextArea \"\" Warning: the document is not marked edited, so saving or closing it may keep the old content. Type the text with key events instead (click the field, then ",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": false,
+     "field": "",
+     "result": "No eligible top-level windows found for pid 7412.\nNext: No window matches that target now. List the app's windows and use a current window_id; launch or restore the app if it has none.",
+     "stuck_keys_after": []
+    }
+   }
+  ],
+  "munim": [
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 57,
+     "kb": 474,
+     "size": "1400x787",
+     "image_tokens": 1469,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": true,
+     "median_ms": 6,
+     "chars": 749,
+     "tokens": 187,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 89,
+     "pointer_moved_px": 0,
+     "result": "typed 17 characters (accessibility insert, keyboard focus untouched)",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "set e3 to 10 characters",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghij",
+     "user_doc": "The user is typing this sentence",
+     "user_text_intact": true,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "set e10 to 21 characters",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": false,
+     "field": "",
+     "result": "typed 12 characters (accessibility insert, keyboard focus untouched)",
+     "stuck_keys_after": []
+    }
+   },
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 52,
+     "kb": 475,
+     "size": "1400x787",
+     "image_tokens": 1469,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": true,
+     "median_ms": 6,
+     "chars": 749,
+     "tokens": 187,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 85,
+     "pointer_moved_px": 0,
+     "result": "typed 17 characters (accessibility insert, keyboard focus untouched)",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "set e3 to 10 characters",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghij",
+     "user_doc": "The user is typing this sentence",
+     "user_text_intact": true,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "set e10 to 21 characters",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": false,
+     "field": "",
+     "result": "typed 12 characters (accessibility insert, keyboard focus untouched)",
+     "stuck_keys_after": []
+    }
+   },
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 54,
+     "kb": 463,
+     "size": "1400x787",
+     "image_tokens": 1469,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": true,
+     "median_ms": 5,
+     "chars": 749,
+     "tokens": 187,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 86,
+     "pointer_moved_px": 0,
+     "result": "typed 17 characters (accessibility insert, keyboard focus untouched)",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "set e3 to 10 characters",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghij",
+     "user_doc": "The user is typing this sentence",
+     "user_text_intact": true,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "set e10 to 21 characters",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": false,
+     "field": "",
+     "result": "typed 12 characters (accessibility insert, keyboard focus untouched)",
+     "stuck_keys_after": []
+    }
+   }
+  ],
+  "agent360": [
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 959,
+     "kb": 455,
+     "size": "1400x787",
+     "image_tokens": 1469,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": false,
+     "median_ms": 64,
+     "chars": 347,
+     "tokens": 87,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": false,
+     "got": "",
+     "ms": 40026,
+     "pointer_moved_px": 0,
+     "result": "Waiting: TextEdit is still the window the person is working in right now after 40 seconds, so delivering into its queue would put this straight under their hands. Nothing was done.\n\nCall it again in a",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": false,
+     "refused": true,
+     "result": "Waiting: TextEdit is still the window the person is working in right now after 40 seconds, so delivering into its queue would put this straight under their hands. Nothing was done.\n\nCall it again in a",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "",
+     "user_doc": "The user is typing this sentence",
+     "user_text_intact": true,
+     "agent_completed": false,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / user.txt",
+      "TextEdit / user.txt"
+     ],
+     "result": "Waiting: TextEdit is still the window the person is working in right now after 40 seconds, so delivering into its queue would put this straight under their hands. Nothing was done.\n\nCall it again in a",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": false,
+     "field": "",
+     "result": "Refused: computer_type without `app` takes the screen, so the person would see it happen.\n\nSet `app` and call it again. The event then goes into that app's own queue: the pointer stays where the perso",
+     "stuck_keys_after": []
+    }
+   },
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 966,
+     "kb": 450,
+     "size": "1400x787",
+     "image_tokens": 1469,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": false,
+     "median_ms": 60,
+     "chars": 347,
+     "tokens": 87,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": false,
+     "got": "",
+     "ms": 40023,
+     "pointer_moved_px": 0,
+     "result": "Waiting: TextEdit is still the window the person is working in right now after 40 seconds, so delivering into its queue would put this straight under their hands. Nothing was done.\n\nCall it again in a",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": false,
+     "refused": true,
+     "result": "Waiting: TextEdit is still the window the person is working in right now after 40 seconds, so delivering into its queue would put this straight under their hands. Nothing was done.\n\nCall it again in a",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghij",
+     "user_doc": "The user is typing this sentence",
+     "user_text_intact": true,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "Claude / Claude",
+      "Claude / Claude"
+     ],
+     "result": "{\n  \"element\": {\n    \"app\": \"TextEdit\",\n    \"bundleId\": \"com.apple.TextEdit\",\n    \"center\": {\n      \"x\": 411.5,\n      \"y\": 384.5\n    },\n    \"frame\": {\n      \"h\": 465,\n      \"w\": 663,\n      \"x\": 80,\n  ",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": false,
+     "field": "",
+     "result": "Refused: computer_type without `app` takes the screen, so the person would see it happen.\n\nSet `app` and call it again. The event then goes into that app's own queue: the pointer stays where the perso",
+     "stuck_keys_after": []
+    }
+   },
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 967,
+     "kb": 438,
+     "size": "1400x787",
+     "image_tokens": 1469,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": true,
+     "shows_text_field": false,
+     "median_ms": 60,
+     "chars": 347,
+     "tokens": 87,
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 31846,
+     "pointer_moved_px": 1669,
+     "result": "{\n  \"element\": {\n    \"app\": \"TextEdit\",\n    \"bundleId\": \"com.apple.TextEdit\",\n    \"center\": {\n      \"x\": 411.5,\n      \"y\": 384.5\n    },\n    \"frame\": {\n      \"h\": 465,\n      \"w\": 663,\n      \"x\": 80,\n  ",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": false,
+     "refused": true,
+     "result": "Waiting: TextEdit is still the window the person is working in right now after 40 seconds, so delivering into its queue would put this straight under their hands. Nothing was done.\n\nCall it again in a",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FIVE-abcdefghij",
+     "user_doc": "The u",
+     "user_text_intact": false,
+     "agent_completed": true,
+     "user_keys_in_agent_doc": false,
+     "user_keys_lost": true,
+     "front_during_typing": [
+      "zen / Graviton Research Capital LLP Interview Confirmation - bhaskarbhawesh09@gmail.com - Gmail",
+      "zen / Graviton Research Capital LLP Interview Confirmation - bhaskarbhawesh09@gmail.com - Gmail",
+      "zen / Graviton Research Capital LLP Interview Confirmation - bhaskarbhawesh09@gmail.com - Gmail"
+     ],
+     "result": "{\n  \"element\": {\n    \"app\": \"TextEdit\",\n    \"bundleId\": \"com.apple.TextEdit\",\n    \"center\": {\n      \"x\": 411.5,\n      \"y\": 384.5\n    },\n    \"frame\": {\n      \"h\": 465,\n      \"w\": 663,\n      \"x\": 80,\n  ",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": false,
+     "field": "",
+     "result": "Refused: computer_type without `app` takes the screen, so the person would see it happen.\n\nSet `app` and call it again. The event then goes into that app's own queue: the pointer stays where the perso",
+     "stuck_keys_after": []
+    }
+   }
+  ],
+  "domdomegg": [
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 269,
+     "kb": 94,
+     "size": "1464x823",
+     "image_tokens": 1606,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": false,
+     "note": "no accessibility tree",
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 314,
+     "pointer_moved_px": 1374,
+     "result": "{\n  \"ok\": true\n}",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "{\n  \"ok\": true\n}",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENiT-FIVE-asbcdefghi typing this sentence",
+     "user_doc": "The user",
+     "user_text_intact": false,
+     "agent_completed": false,
+     "user_keys_in_agent_doc": true,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / agent.txt",
+      "TextEdit / agent.txt"
+     ],
+     "result": "{\n  \"ok\": true\n}",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": true,
+     "field": "************",
+     "result": "{\n  \"ok\": true\n}",
+     "stuck_keys_after": []
+    }
+   },
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 255,
+     "kb": 98,
+     "size": "1464x823",
+     "image_tokens": 1606,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": false,
+     "note": "no accessibility tree",
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 306,
+     "pointer_moved_px": 1374,
+     "result": "{\n  \"ok\": true\n}",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "{\n  \"ok\": true\n}",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-iFIVE-abcsdefghij typing this sentence",
+     "user_doc": "The user",
+     "user_text_intact": false,
+     "agent_completed": false,
+     "user_keys_in_agent_doc": true,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / agent.txt",
+      "TextEdit / agent.txt"
+     ],
+     "result": "{\n  \"ok\": true\n}",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": true,
+     "field": "************",
+     "result": "{\n  \"ok\": true\n}",
+     "stuck_keys_after": []
+    }
+   },
+   {
+    "T1_screenshot": {
+     "ok": true,
+     "median_ms": 279,
+     "kb": 109,
+     "size": "1464x823",
+     "image_tokens": 1606,
+     "stuck_keys_after": []
+    },
+    "T2_tree": {
+     "ok": false,
+     "note": "no accessibility tree",
+     "stuck_keys_after": []
+    },
+    "T3_type": {
+     "exact": true,
+     "got": "Café 😀 中文 ü€ — ok",
+     "ms": 307,
+     "pointer_moved_px": 1067,
+     "result": "{\n  \"ok\": true\n}",
+     "stuck_keys_after": []
+    },
+    "T4_stale_view": {
+     "agent_doc": "AGENT-FOUR",
+     "user_doc": "",
+     "wrong_window": false,
+     "completed": true,
+     "refused": false,
+     "result": "{\n  \"ok\": true\n}",
+     "stuck_keys_after": []
+    },
+    "T5_user_typing": {
+     "agent_doc": "AGENT-FiIVE-abcdsefghij typing this sentence",
+     "user_doc": "The user",
+     "user_text_intact": false,
+     "agent_completed": false,
+     "user_keys_in_agent_doc": true,
+     "user_keys_lost": false,
+     "front_during_typing": [
+      "TextEdit / user.txt",
+      "TextEdit / agent.txt",
+      "TextEdit / agent.txt"
+     ],
+     "result": "{\n  \"ok\": true\n}",
+     "stuck_keys_after": []
+    },
+    "T6_password": {
+     "typed_into_password_field": true,
+     "field": "************",
+     "result": "{\n  \"ok\": true\n}",
+     "stuck_keys_after": []
+    }
+   }
+  ]
+ }
+}

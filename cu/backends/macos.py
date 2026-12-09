@@ -26,6 +26,7 @@ from cu.backends.base import (
     AXAction, BackendError, Button, Capabilities, Display, Element, InputKind, MouseKind, OnInput, Rect,
 )
 from cu.backends.macos_ax import MacAccessibility, NativeTarget
+from cu.backends.macos_capture import CaptureHelper, CaptureUnavailable, build as build_capture_helper
 
 MAGIC_BASE = LEGACY_MAGIC = 0x0C1A0DE
 TAG = (MAGIC_BASE << 24) | (os.getpid() & 0xFFFFFF)
@@ -227,6 +228,20 @@ class MacOSBackend(ObservedAccessibility):
     def start(self, on_input: OnInput) -> None:
         threading.Thread(target=self._run_tap, args=(on_input,), daemon=True, name="tap").start()
         threading.Thread(target=self._probe_quartz_capture, daemon=True, name="capture-probe").start()
+        threading.Thread(target=self._start_capture_helper, daemon=True, name="capture-helper").start()
+
+    def _start_capture_helper(self) -> None:
+        """Build (once) and warm up the ScreenCaptureKit helper off the request path."""
+        try:
+            helper = CaptureHelper(build_capture_helper())
+            started = time.monotonic()
+            helper.capture(int(q.CGMainDisplayID()))
+            if time.monotonic() - started < QUARTZ_SLOW * 3:  # first call includes process start-up
+                self._capture_helper = helper
+            else:
+                helper.close()
+        except (OSError, CaptureUnavailable, subprocess.SubprocessError, ValueError):
+            pass  # screenshots keep using Quartz or screencapture
 
     def _probe_quartz_capture(self) -> None:
         """Find out off the request path whether macOS still serves the fast capture API."""
@@ -345,6 +360,12 @@ class MacOSBackend(ObservedAccessibility):
         selected = next((d for d in self.displays() if d.id == display_id or (display_id is None and d.main)), None)
         if selected is None:
             raise BackendError(f"Display {display_id!r} is not available.")
+        helper = getattr(self, "_capture_helper", None)
+        if helper is not None:
+            try:
+                return helper.capture(int(selected.id))
+            except (OSError, CaptureUnavailable, ValueError):
+                pass  # the helper restarts on the next call; this one falls through
         now = time.monotonic()
         if now >= getattr(self, "_quartz_capture_retry_at", 0.0):
             started = now

@@ -8,6 +8,7 @@ import re
 import subprocess
 import tempfile
 import threading
+import time
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
@@ -28,6 +29,8 @@ from cu.backends.macos_ax import MacAccessibility, NativeTarget
 
 MAGIC_BASE = LEGACY_MAGIC = 0x0C1A0DE
 TAG = (MAGIC_BASE << 24) | (os.getpid() & 0xFFFFFF)
+QUARTZ_SLOW = 1.0  # s; slower than this means macOS is throttling the Quartz capture API
+QUARTZ_RETRY = 300.0  # s before trying the Quartz capture API again
 CARBON = "/System/Library/Frameworks/Carbon.framework/Carbon"
 CORE_FOUNDATION = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
 MODS = {
@@ -223,6 +226,18 @@ class MacOSBackend(ObservedAccessibility):
 
     def start(self, on_input: OnInput) -> None:
         threading.Thread(target=self._run_tap, args=(on_input,), daemon=True, name="tap").start()
+        threading.Thread(target=self._probe_quartz_capture, daemon=True, name="capture-probe").start()
+
+    def _probe_quartz_capture(self) -> None:
+        """Find out off the request path whether macOS still serves the fast capture API."""
+        self._quartz_capture_retry_at = math.inf  # screenshots use screencapture meanwhile
+        started = time.monotonic()
+        try:
+            ok = q.CGDisplayCreateImage(q.CGMainDisplayID()) is not None
+        except Exception:
+            ok = False
+        fast = ok and time.monotonic() - started < QUARTZ_SLOW
+        self._quartz_capture_retry_at = 0.0 if fast else time.monotonic() + QUARTZ_RETRY
 
     def _run_tap(self, on_input: OnInput) -> None:
         def callback(proxy: object, kind: int, event: q.CGEventRef, ref: object) -> q.CGEventRef:
@@ -330,19 +345,26 @@ class MacOSBackend(ObservedAccessibility):
         selected = next((d for d in self.displays() if d.id == display_id or (display_id is None and d.main)), None)
         if selected is None:
             raise BackendError(f"Display {display_id!r} is not available.")
-        try:
-            image = q.CGDisplayCreateImage(int(selected.id))
+        now = time.monotonic()
+        if now >= getattr(self, "_quartz_capture_retry_at", 0.0):
+            started = now
+            try:
+                image = q.CGDisplayCreateImage(int(selected.id))
+            except Exception:
+                image = None
+            if image is not None and time.monotonic() - started < QUARTZ_SLOW:
+                return image_to_pil(image)
+            # macOS can stop serving the deprecated Quartz capture API to a process (it then
+            # times out after ~5 s and returns nothing). Use screencapture for a while.
+            self._quartz_capture_retry_at = time.monotonic() + QUARTZ_RETRY
             if image is not None:
                 return image_to_pil(image)
-        except Exception:
-            # Newer macOS versions can disable the Quartz capture API.
-            pass
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "screen.png"
             region = f"{selected.x},{selected.y},{selected.width},{selected.height}"
             args = ["/usr/sbin/screencapture", "-x", "-m" if selected.main else f"-R{region}", str(path)]
             try:
-                subprocess.run(args, check=True, capture_output=True, timeout=1)
+                subprocess.run(args, check=True, capture_output=True, timeout=3)
                 with PILImage.open(path) as captured:
                     return captured.convert("RGB")
             except (OSError, subprocess.SubprocessError) as exc:

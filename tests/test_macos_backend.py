@@ -195,3 +195,21 @@ def test_capture_uses_the_requested_native_display_and_its_fallback_region(monke
     assert backend.capture("42").size == (160, 120)
     assert captured_ids == [42]
     assert commands == [["/usr/sbin/screencapture", "-x", "-R-80,10,80,60"]]
+
+
+def test_capture_stops_calling_a_failing_quartz_api(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from PIL import Image as PILImage
+    import cu.backends.macos as macos
+    from cu.backends.base import Display
+
+    calls = []
+    monkeypatch.setattr(macos.q, "CGDisplayCreateImage", lambda _id: calls.append(_id))  # returns None
+
+    def fake_screencapture(args, **_):
+        PILImage.new("RGB", (4, 3)).save(args[-1])
+    monkeypatch.setattr(macos.subprocess, "run", fake_screencapture)
+    me = SimpleNamespace(displays=lambda: [Display("1", 0, 0, 4, 3, 1.0, True)])
+    assert macos.MacOSBackend.capture(me).size == (4, 3)
+    assert macos.MacOSBackend.capture(me).size == (4, 3)
+    assert len(calls) == 1  # the failing API is not retried on every screenshot

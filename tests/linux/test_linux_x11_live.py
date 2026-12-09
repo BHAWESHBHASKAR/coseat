@@ -49,7 +49,16 @@ def test_displays_and_capture_match_screen_size(backend: LinuxX11Backend) -> Non
     assert len(disps) >= 1
     main = next(d for d in disps if d.main)
     assert (main.x, main.y) == (0, 0)
-    assert (main.width, main.height) == (1280, 720)
+    # Compare with the X server's own root window size (1280x720 under the test Xvfb, other sizes on
+    # a real desktop) through a separate connection, so the backend is not checked against itself.
+    from Xlib import display as xdisplay
+
+    probe = xdisplay.Display()
+    try:
+        screen = probe.screen()
+        assert (main.width, main.height) == (screen.width_in_pixels, screen.height_in_pixels)
+    finally:
+        probe.close()
 
     img = backend.capture()
     assert img.mode == "RGB"

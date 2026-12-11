@@ -185,14 +185,22 @@ def test_raw_input_preserves_null_device_touchpad_activity():
     ("Default", True, "Edit", 0, False),
     ("Default", True, "RichEditD2DPT", 0, False),
     ("Default", True, "Chrome_RenderWidgetHostHWND", 0, False),  # browser: not detectable without UIA
+    # WinForms superclasses Edit under its own class name; only the base class says "Edit".
+    ("Default", True, "WindowsForms10.EDIT.app.0.3aa3ae8_r8_ad1>Edit", 0x20, True),
+    ("Default", True, "WindowsForms10.EDIT.app.0.3aa3ae8_r8_ad1>Edit", 0, False),
 ])
 def test_secure_input_fails_closed(monkeypatch, desktop, integrity_ok, control, style, secure):
-    def get_class(_window, buffer, _capacity):
-        buffer.value = control
-        return len(control)
+    registered, _, base = control.partition(">")
+
+    def class_getter(value):
+        def get(_window, buffer, _capacity):
+            buffer.value = value
+            return len(value)
+        return get
 
     api = SimpleNamespace(
-        user=SimpleNamespace(GetForegroundWindow=lambda: 10, GetClassNameW=get_class,
+        user=SimpleNamespace(GetForegroundWindow=lambda: 10, GetClassNameW=class_getter(registered),
+                             RealGetWindowClassW=class_getter(base or registered),
                              GetWindowLongW=lambda *_: style),
         kernel=SimpleNamespace(GetCurrentProcess=lambda: 1),
     )

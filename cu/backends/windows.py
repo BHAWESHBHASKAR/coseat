@@ -328,6 +328,7 @@ class _Win32:
             ("GetGUIThreadInfo", BOOL, DWORD, P(_GuiThreadInfo)),
             ("GetWindowLongW", LONG, HANDLE, c.c_int),
             ("GetClassNameW", c.c_int, HANDLE, WSTR, c.c_int),
+            ("RealGetWindowClassW", UINT, HANDLE, WSTR, UINT),
             ("GetAsyncKeyState", c.c_int16, c.c_int),
             ("GetKeyboardLayout", HANDLE, DWORD),
             ("VkKeyScanExW", c.c_int16, c.c_wchar, HANDLE),
@@ -635,7 +636,7 @@ class WindowsBackend(AccessibilityUnavailable):
             return Capabilities(notes=["The Windows backend requires Windows."])
         alive = self.input_monitor_alive()
         notes = [
-            "Password detection covers native Edit and RichEdit controls via ES_PASSWORD.",
+            "Password detection covers native Edit and RichEdit controls via ES_PASSWORD, including superclassed ones (WinForms, MFC, VCL).",
             "NOT DETECTED YET: password fields inside browsers, Electron, WPF and UWP apps (needs UI Automation IsPassword).",
             "Attribution hooks add a synchronous callback to Windows input. Windows can remove a timed-out hook silently.",
         ]
@@ -850,8 +851,10 @@ class WindowsBackend(AccessibilityUnavailable):
         _, focus_pid = self._window_identity(focus)
         if not focus_pid or (focus_pid != pid and not self._can_access(focus_pid, own)):
             return True
+        # The base class, not the registered one: WinForms, MFC, VCL and other frameworks
+        # superclass Edit under their own names (e.g. "WindowsForms10.EDIT.app.0.*").
         class_name = c.create_unicode_buffer(256)
-        if not u.GetClassNameW(focus, class_name, len(class_name)):
+        if not u.RealGetWindowClassW(focus, class_name, len(class_name)):
             return True
         control = class_name.value.casefold()
         if control == "edit" or control.startswith("richedit"):

@@ -30,10 +30,9 @@ from cu.backends.macos_capture import CaptureHelper, CaptureUnavailable, build a
 
 MAGIC_BASE = LEGACY_MAGIC = 0x0C1A0DE
 TAG = (MAGIC_BASE << 24) | (os.getpid() & 0xFFFFFF)
-QUARTZ_SLOW = 1.0  # s; slower than this means macOS is throttling the Quartz capture API
-QUARTZ_RETRY = 300.0  # s before trying the Quartz capture API again
 CARBON = "/System/Library/Frameworks/Carbon.framework/Carbon"
 CORE_FOUNDATION = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
+HELPER_RETRY = 60.0  # s to skip a capture helper that just failed
 MODS = {
     "cmd": (55, q.kCGEventFlagMaskCommand), "shift": (56, q.kCGEventFlagMaskShift),
     "alt": (58, q.kCGEventFlagMaskAlternate), "ctrl": (59, q.kCGEventFlagMaskControl),
@@ -227,32 +226,20 @@ class MacOSBackend(ObservedAccessibility):
 
     def start(self, on_input: OnInput) -> None:
         threading.Thread(target=self._run_tap, args=(on_input,), daemon=True, name="tap").start()
-        threading.Thread(target=self._probe_quartz_capture, daemon=True, name="capture-probe").start()
         threading.Thread(target=self._start_capture_helper, daemon=True, name="capture-helper").start()
 
     def _start_capture_helper(self) -> None:
         """Build (once) and warm up the ScreenCaptureKit helper off the request path."""
         try:
             helper = CaptureHelper(build_capture_helper())
-            started = time.monotonic()
-            helper.capture(int(q.CGMainDisplayID()))
-            if time.monotonic() - started < QUARTZ_SLOW * 3:  # first call includes process start-up
-                self._capture_helper = helper
-            else:
-                helper.close()
-        except (OSError, CaptureUnavailable, subprocess.SubprocessError, ValueError):
-            pass  # screenshots keep using Quartz or screencapture
-
-    def _probe_quartz_capture(self) -> None:
-        """Find out off the request path whether macOS still serves the fast capture API."""
-        self._quartz_capture_retry_at = math.inf  # screenshots use screencapture meanwhile
-        started = time.monotonic()
+        except (OSError, CaptureUnavailable, subprocess.SubprocessError):
+            return  # screenshots use screencapture
+        # Kept even when slow to warm up: the alternatives cost more (see capture()).
+        self._capture_helper = helper
         try:
-            ok = q.CGDisplayCreateImage(q.CGMainDisplayID()) is not None
-        except Exception:
-            ok = False
-        fast = ok and time.monotonic() - started < QUARTZ_SLOW
-        self._quartz_capture_retry_at = 0.0 if fast else time.monotonic() + QUARTZ_RETRY
+            helper.capture(int(q.CGMainDisplayID()))
+        except (OSError, CaptureUnavailable, ValueError):
+            pass  # the helper restarts on the next call
 
     def _run_tap(self, on_input: OnInput) -> None:
         def callback(proxy: object, kind: int, event: q.CGEventRef, ref: object) -> q.CGEventRef:
@@ -361,25 +348,14 @@ class MacOSBackend(ObservedAccessibility):
         if selected is None:
             raise BackendError(f"Display {display_id!r} is not available.")
         helper = getattr(self, "_capture_helper", None)
-        if helper is not None:
+        if helper is not None and time.monotonic() >= getattr(self, "_helper_retry_at", 0.0):
             try:
                 return helper.capture(int(selected.id))
             except (OSError, CaptureUnavailable, ValueError):
-                pass  # the helper restarts on the next call; this one falls through
-        now = time.monotonic()
-        if now >= getattr(self, "_quartz_capture_retry_at", 0.0):
-            started = now
-            try:
-                image = q.CGDisplayCreateImage(int(selected.id))
-            except Exception:
-                image = None
-            if image is not None and time.monotonic() - started < QUARTZ_SLOW:
-                return image_to_pil(image)
-            # macOS can stop serving the deprecated Quartz capture API to a process (it then
-            # times out after ~5 s and returns nothing). Use screencapture for a while.
-            self._quartz_capture_retry_at = time.monotonic() + QUARTZ_RETRY
-            if image is not None:
-                return image_to_pil(image)
+                # A stuck helper costs its timeout on every screenshot; give screencapture a minute.
+                self._helper_retry_at = time.monotonic() + HELPER_RETRY
+        # Never capture in-process: on macOS 15+ one Quartz capture leaves a ScreenCaptureKit
+        # session open for the life of the process, costing ~15% CPU here and ~60% in replayd.
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "screen.png"
             region = f"{selected.x},{selected.y},{selected.width},{selected.height}"

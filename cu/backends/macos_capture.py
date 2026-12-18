@@ -22,6 +22,7 @@ from PIL.Image import Image
 SOURCE = Path(__file__).with_name("macos_capture.swift")
 CACHE = Path(os.environ.get("CU_CACHE_DIR", Path.home() / "Library" / "Caches" / "coseat"))
 REPLY_TIMEOUT = 2.0  # s for the reply header; the helper normally answers in ~40 ms
+FIRST_REPLY_TIMEOUT = 10.0  # s; a new helper's first ScreenCaptureKit call can be slow
 
 
 class CaptureUnavailable(Exception):
@@ -65,11 +66,13 @@ class CaptureHelper:
         self._binary = binary
         self._lock = threading.Lock()
         self._proc: subprocess.Popen[bytes] | None = None
+        self._answered = False
 
     def _process(self) -> subprocess.Popen[bytes]:
         if self._proc is None or self._proc.poll() is not None:
             self._proc = subprocess.Popen([str(self._binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                           stderr=subprocess.DEVNULL, bufsize=0)
+            self._answered = False
         return self._proc
 
     def close(self) -> None:
@@ -84,7 +87,8 @@ class CaptureHelper:
             assert proc.stdin is not None and proc.stdout is not None
             try:
                 proc.stdin.write(f"capture {display_id}\n".encode())
-                header = self._line(proc.stdout.fileno())
+                header = self._line(proc.stdout.fileno(), REPLY_TIMEOUT if self._answered else FIRST_REPLY_TIMEOUT)
+                self._answered = True
                 parts = header.split()
                 if parts[:1] != ["ok"] or len(parts) != 3:
                     raise CaptureUnavailable(header[4:] if header.startswith("err ") else f"bad reply {header!r}")
@@ -97,10 +101,10 @@ class CaptureHelper:
         return PILImage.frombuffer("RGB", (width, height), data, "raw", "BGRX", 0, 1)
 
     @staticmethod
-    def _line(fd: int) -> str:
+    def _line(fd: int, timeout: float = REPLY_TIMEOUT) -> str:
         line = bytearray()
         while not line.endswith(b"\n"):
-            ready, _, _ = select.select([fd], [], [], REPLY_TIMEOUT)
+            ready, _, _ = select.select([fd], [], [], timeout)
             if not ready:
                 raise CaptureUnavailable("the capture helper did not answer")
             chunk = os.read(fd, 1)

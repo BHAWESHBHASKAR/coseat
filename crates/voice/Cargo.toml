@@ -1,0 +1,14 @@
+[package]
+name = "coseat-voice"
+description = "Chatterbox Turbo speech for coseat, on ONNX Runtime"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+anyhow = "1"
+ureq = "3"
+hound = "3"
+ort = "=2.0.0-rc.15"
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
+tokenizers = { version = "=0.23.2", default-features = false, features = ["onig"] }

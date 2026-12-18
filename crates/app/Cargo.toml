@@ -1,0 +1,17 @@
+[package]
+name = "coseat-app"
+description = "coseat: a voice teacher for any app on your screen"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "coseat"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+coseat-voice = { path = "../voice" }
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
+# Pre-release framework: pin a dev revision (Rune's README, "Depending on Rune").
+rune = { git = "https://github.com/anomalyco/rune", rev = "50e8e7d0ee5462609437285ea735d1f2fc651c1b" }

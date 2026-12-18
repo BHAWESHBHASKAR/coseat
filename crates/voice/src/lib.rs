@@ -349,3 +349,21 @@ pub fn sentences(text: &str) -> Vec<String> {
     }
     out
 }
+
+/// Open the default speakers. Some devices (Bluetooth headphones) reject rodio's default
+/// 2048-sample buffer, so smaller fixed sizes are tried next.
+pub fn open_output() -> Result<rodio::MixerDeviceSink> {
+    let mut last = match rodio::DeviceSinkBuilder::open_default_sink() {
+        Ok(s) => return Ok(s),
+        Err(e) => e,
+    };
+    for frames in [1024, 512, 256] {
+        match rodio::DeviceSinkBuilder::from_default_device()
+            .and_then(|b| b.with_buffer_size(rodio::cpal::BufferSize::Fixed(frames)).open_stream())
+        {
+            Ok(s) => return Ok(s),
+            Err(e) => last = e,
+        }
+    }
+    Err(anyhow::anyhow!("no audio output: {last:?}"))
+}

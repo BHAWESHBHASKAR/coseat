@@ -26,7 +26,7 @@ fn main() -> Result<()> {
     let player = std::thread::spawn(move || -> Result<Vec<f32>> {
         let mut all = Vec::new();
         let sink = if out.is_none() {
-            let stream = rodio::DeviceSinkBuilder::open_default_sink()?;
+            let stream = coseat_voice::open_output()?;
             let sink = rodio::Player::connect_new(stream.mixer());
             Some((stream, sink))
         } else {

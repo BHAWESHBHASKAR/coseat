@@ -1,7 +1,7 @@
-//! Seat, coseat's mascot, in coseat's colours: a cream cushion of a creature with a lavender
-//! backrest peeking out behind it, like the two tiles of the logo. It has arms and feet, so it
-//! acts out what coseat is doing: a hand to its ear while it listens, a hand on its chin while it
-//! thinks, gestures while it talks, a wave when you come near, arms up when it's done.
+//! Seat, coseat's mascot: a tall, soft lavender plush with a cream face shaped like the logo's
+//! tile, tiny bead eyes, and the coseat emblem (two overlapping tiles) held in its paws. The
+//! emblem is its status light: the tiles orbit each other while it thinks, and glow with your
+//! voice while it listens and with its own while it talks. The face stays small and calm.
 
 use std::f32::consts::{PI, TAU};
 
@@ -34,11 +34,17 @@ pub struct Pose {
     pub bounce: f32,
 }
 
-/// The logo's colours, and the darker ones drawn with them.
+/// The logo's colours, and the shades drawn with them.
 mod ink {
     use rune::Color;
     pub fn lavender() -> Color {
         Color::srgb(0xB7A5DB)
+    }
+    pub fn lavender_light() -> Color {
+        Color::srgb(0xD8CEF1)
+    }
+    pub fn lavender_deep() -> Color {
+        Color::srgb(0x8D78C6)
     }
     pub fn lilac() -> Color {
         Color::srgb(0xC9B8E8)
@@ -46,19 +52,11 @@ mod ink {
     pub fn cream() -> Color {
         Color::srgb(0xF3EFE6)
     }
-    /// Cream in shade, for the body's lower side.
-    pub fn cream_shade() -> Color {
-        Color::srgb(0xDCD3E6)
-    }
-    /// Deep plum for eyes and mouth.
     pub fn plum() -> Color {
-        Color::srgb(0x3A2D57)
-    }
-    pub fn edge() -> Color {
-        Color::srgb(0x8A78B4)
+        Color::srgb(0x2E2347)
     }
     pub fn blush() -> Color {
-        Color::srgb(0xF0A6C4)
+        Color::srgb(0xF2A3C0)
     }
 }
 
@@ -75,6 +73,10 @@ struct Tf {
 const PIVOT: (f32, f32) = (60.0, 108.0);
 
 impl Tf {
+    fn flat(k: f32) -> Self {
+        Self { k, dy: 0.0, sx: 1.0, sy: 1.0, cos: 1.0, sin: 0.0 }
+    }
+
     fn p(&self, x: f32, y: f32) -> [f32; 2] {
         let (lx, ly) = ((x - PIVOT.0) * self.sx, (y - PIVOT.1) * self.sy);
         let (rx, ry) = (lx * self.cos - ly * self.sin, lx * self.sin + ly * self.cos);
@@ -86,46 +88,58 @@ impl Tf {
     }
 }
 
-fn ellipse(tf: &Tf, cx: f32, cy: f32, rx: f32, ry: f32) -> Path {
+fn poly(tf: &Tf, pts: &[(f32, f32)]) -> Path {
     let mut p = Path::new();
-    for i in 0..40 {
-        let a = i as f32 * TAU / 40.0;
-        let pt = tf.p(cx + a.cos() * rx, cy + a.sin() * ry);
-        p = if i == 0 { p.move_to(pt) } else { p.line_to(pt) };
+    for (i, &(x, y)) in pts.iter().enumerate() {
+        p = if i == 0 { p.move_to(tf.p(x, y)) } else { p.line_to(tf.p(x, y)) };
     }
     p.close()
 }
 
-/// A rounded rectangle; `r` is each corner's radius: top-left, top-right, bottom-right, bottom-left.
-fn rrect(tf: &Tf, x0: f32, y0: f32, x1: f32, y1: f32, r: [f32; 4]) -> Path {
-    let [tl, tr, br, bl] = r;
-    Path::new()
-        .move_to(tf.p(x0 + tl, y0))
-        .line_to(tf.p(x1 - tr, y0))
-        .quad_to(tf.p(x1, y0), tf.p(x1, y0 + tr))
-        .line_to(tf.p(x1, y1 - br))
-        .quad_to(tf.p(x1, y1), tf.p(x1 - br, y1))
-        .line_to(tf.p(x0 + bl, y1))
-        .quad_to(tf.p(x0, y1), tf.p(x0, y1 - bl))
-        .line_to(tf.p(x0, y0 + tl))
-        .quad_to(tf.p(x0, y0), tf.p(x0 + tl, y0))
-        .close()
+fn ellipse(tf: &Tf, cx: f32, cy: f32, rx: f32, ry: f32) -> Path {
+    let pts: Vec<_> = (0..36).map(|i| i as f32 * TAU / 36.0).map(|a| (cx + a.cos() * rx, cy + a.sin() * ry)).collect();
+    poly(tf, &pts)
 }
 
-/// A soft round glow of `c` at `a` opacity.
+/// A squircle, the logo tile's shape, turned by `rot`.
+fn squircle(tf: &Tf, cx: f32, cy: f32, a: f32, b: f32, rot: f32) -> Path {
+    let (c, s) = (rot.cos(), rot.sin());
+    let pts: Vec<_> = (0..48)
+        .map(|i| i as f32 * TAU / 48.0)
+        .map(|t| {
+            let (x, y) = (a * t.cos().signum() * t.cos().abs().powf(0.62), b * t.sin().signum() * t.sin().abs().powf(0.62));
+            (cx + x * c - y * s, cy + x * s + y * c)
+        })
+        .collect();
+    poly(tf, &pts)
+}
+
+/// The body's outline: a tall bean, round on top, a little wider and flatter at the bottom, with
+/// a soft fuzzy edge.
+fn body_outline(fuzz: f32) -> Vec<(f32, f32)> {
+    let n = 150;
+    (0..n)
+        .map(|i| {
+            let a = i as f32 * TAU / n as f32;
+            // Top half is a dome; bottom half widens and flattens.
+            let (sx, sy) = if a.sin() < 0.0 { (31.0, 46.0) } else { (34.0, 30.0) };
+            let (x, y) = (a.cos(), a.sin());
+            let flat = if y > 0.0 { y.abs().powf(0.75).copysign(y) } else { y };
+            let r = 1.0 + fuzz * (0.6 * (i as f32 * 2.9).sin() + 0.4 * (i as f32 * 7.7).sin());
+            (60.0 + x * sx * r, 64.0 + flat * sy * r)
+        })
+        .collect()
+}
+
+/// A cheap repeatable "random" number in 0..1.
+fn hash(i: u32) -> f32 {
+    let x = i.wrapping_mul(2_654_435_761) ^ 0x9E37_79B9;
+    let x = (x ^ (x >> 15)).wrapping_mul(0x2C1B_3C6D);
+    ((x ^ (x >> 12)) & 0xFFFF) as f32 / 65535.0
+}
+
 fn glow(tf: &Tf, cx: f32, cy: f32, r: f32, c: Color, a: f32) -> (Path, Gradient) {
-    let centre = tf.p(cx, cy);
-    (
-        ellipse(tf, cx, cy, r, r),
-        Gradient::radial(centre, [tf.len(r), tf.len(r)], [(0.0, c.alpha(a)), (0.55, c.alpha(a * 0.45)), (1.0, c.alpha(0.0))]),
-    )
-}
-
-/// An arm from the shoulder to the hand, as an outlined capsule.
-fn arm(s: Shape, tf: &Tf, from: (f32, f32), to: (f32, f32)) -> Shape {
-    let mid = ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0 + 2.0);
-    let path = Path::new().move_to(tf.p(from.0, from.1)).quad_to(tf.p(mid.0, mid.1), tf.p(to.0, to.1));
-    s.stroke_path(&path, tf.len(13.0), LineCap::Round, ink::edge()).stroke_path(&path, tf.len(10.2), LineCap::Round, ink::cream())
+    (ellipse(tf, cx, cy, r, r), Gradient::radial(tf.p(cx, cy), [tf.len(r), tf.len(r)], [(0.0, c.alpha(a)), (0.5, c.alpha(a * 0.4)), (1.0, c.alpha(0.0))]))
 }
 
 /// Seat in a `size`-point square.
@@ -136,201 +150,197 @@ pub fn draw(p: &Pose, size: f32) -> Shape {
     let thinking = p.status == Status::Thinking;
     let mood = if p.status == Status::Error { Mood::Sad } else { p.mood };
     let (gx, gy) = (p.gaze.0.clamp(-1.0, 1.0), p.gaze.1.clamp(-1.0, 1.0));
+    let detail = size >= 64.0;
 
-    // Body motion: breathe, hop when cheered, lean into what it's doing.
-    let breathe = (t * 2.0).sin() * 0.015;
-    let hop = -(t * 10.0).sin().abs() * 10.0 * p.bounce;
-    let talk = if speaking { p.mouth * 0.04 } else { 0.0 };
+    // Motion: slow breathing, a hop when cheered, a lean that says what it's doing.
+    let breathe = (t * 1.8).sin() * 0.018;
+    let hop = -(t * 9.0).sin().abs() * 9.0 * p.bounce;
+    let talk = if speaking { p.mouth * 0.035 } else { 0.0 };
     let lean = match mood {
-        Mood::Curious => 0.09,
-        Mood::Sad => -0.04,
-        Mood::Sleepy => 0.07 + (t * 0.9).sin() * 0.02,
-        _ if listening => -0.06,
-        _ if thinking => 0.05,
-        _ => (t * 0.7).sin() * 0.015 + gx * 0.03,
+        Mood::Curious => 0.11,
+        Mood::Sad => -0.05,
+        Mood::Sleepy => 0.08 + (t * 0.8).sin() * 0.025,
+        _ if listening => -0.07,
+        _ if thinking => 0.04 + (t * 1.1).sin() * 0.02,
+        _ => (t * 0.6).sin() * 0.02 + gx * 0.035,
     };
-    let slump = if matches!(mood, Mood::Sad | Mood::Sleepy) { 0.05 } else { 0.0 };
-    let tf = Tf {
-        k: size / 120.0,
-        dy: hop,
-        sx: 1.0 + breathe * 0.5 + talk * 0.5 + slump,
-        sy: 1.0 - breathe * 0.5 + talk - slump,
-        cos: lean.cos(),
-        sin: lean.sin(),
-    };
-    let ground = Tf { k: tf.k, dy: 0.0, sx: 1.0, sy: 1.0, cos: 1.0, sin: 0.0 };
+    let slump = if matches!(mood, Mood::Sad | Mood::Sleepy) { 0.04 } else { 0.0 };
+    let tf = Tf { k: size / 120.0, dy: hop, sx: 1.0 + breathe * 0.6 + slump, sy: 1.0 - breathe * 0.4 + talk - slump, cos: lean.cos(), sin: lean.sin() };
+    let ground = Tf::flat(tf.k);
 
     let mut s = Shape::new();
 
-    // Aura: lilac with your voice, lavender while thinking, soft while talking.
-    let aura = if listening {
-        Some((ink::lilac(), 0.45 + p.mic * 0.45))
+    // The emblem's light, which also washes the world around it.
+    let light = if listening {
+        0.45 + p.mic * 0.55
     } else if thinking {
-        Some((ink::lavender(), 0.5 + (t * 3.0).sin() * 0.12))
+        0.55 + (t * 4.0).sin() * 0.15
     } else if speaking {
-        Some((ink::lilac(), 0.25 + p.mouth * 0.35))
+        0.35 + p.mouth * 0.6
+    } else if mood == Mood::Sleepy {
+        0.08
     } else {
-        None
+        0.22 + (t * 1.8).sin() * 0.05
     };
-    if let Some((c, a)) = aura {
-        let (path, g) = glow(&ground, 60.0, 68.0, 56.0, c, a);
+    if light > 0.3 {
+        let (path, g) = glow(&ground, 60.0, 72.0, 58.0, ink::lilac(), (light - 0.3) * 0.9);
         s = s.fill_path_gradient(&path, g);
     }
 
-    // Shadow on the ground shrinks as it hops.
+    // Shadow on the ground, smaller while it's in the air.
     let sh = 1.0 + hop / 40.0;
     s = s.fill_path_gradient(
-        &ellipse(&ground, 60.0, 111.0, 30.0 * sh, 4.5 * sh),
-        Gradient::radial(ground.p(60.0, 111.0), [ground.len(30.0 * sh), ground.len(5.0 * sh)], [(0.0, Color::BLACK.alpha(0.32)), (1.0, Color::BLACK.alpha(0.0))]),
+        &ellipse(&ground, 60.0, 102.5, 30.0 * sh, 4.2 * sh),
+        Gradient::radial(ground.p(60.0, 102.5), [ground.len(30.0 * sh), ground.len(4.5 * sh)], [(0.0, Color::BLACK.alpha(0.3)), (1.0, Color::BLACK.alpha(0.0))]),
     );
 
-    // Feet: two lavender nubs, stepping when happy.
-    for (i, x) in [47.0f32, 73.0].into_iter().enumerate() {
-        let step = if p.bounce > 0.0 { ((t * 10.0) + i as f32 * PI).sin().max(0.0) * 3.0 * p.bounce } else { 0.0 };
-        let foot = ellipse(&ground, x, 106.0 - step + hop, 9.5, 5.5);
-        s = s.fill_path(&foot, ink::lavender()).stroke_path(&foot, ground.len(1.2), LineCap::Round, ink::edge());
+    // Feet peeking out from under the fluff.
+    for (i, x) in [48.0f32, 72.0].into_iter().enumerate() {
+        let step = if p.bounce > 0.0 { ((t * 9.0) + i as f32 * PI).sin().max(0.0) * 2.5 * p.bounce } else { 0.0 };
+        s = s.fill_path(&ellipse(&tf, x, 97.5 - step, 8.5, 5.0), ink::lavender_deep());
     }
 
-    // The backrest: the logo's lavender tile, peeking out behind and above.
-    let back = rrect(&tf, 18.0, 28.0, 78.0, 86.0, [17.0; 4]);
-    s = s.fill_path_gradient(&back, Gradient::linear(tf.p(18.0, 28.0), tf.p(78.0, 86.0), [(0.0, Color::srgb(0xCBBDEA)), (1.0, ink::lavender())]));
-    s = s.stroke_path(&back, tf.len(1.4), LineCap::Round, ink::edge());
-
-    // The body: the cream tile, lit from the top left.
-    let body = rrect(&tf, 30.0, 40.0, 92.0, 102.0, [20.0; 4]);
+    // The body: fluffy lavender, lit from the upper left, darker underneath.
+    let outline = body_outline(if detail { 0.012 } else { 0.0 });
+    let body = poly(&tf, &outline);
     s = s.fill_path_gradient(
         &body,
-        Gradient::radial(tf.p(46.0, 50.0), [tf.len(70.0), tf.len(70.0)], [(0.0, Color::WHITE), (0.45, ink::cream()), (1.0, ink::cream_shade())]),
+        Gradient::radial(tf.p(46.0, 34.0), [tf.len(86.0), tf.len(86.0)], [(0.0, ink::lavender_light()), (0.42, ink::lavender()), (1.0, ink::lavender_deep())]),
     );
-    // Where the two tiles overlap, the logo's lilac, kept to a band above the face.
-    s = s.fill_path(&rrect(&tf, 30.0, 40.0, 78.0, 52.0, [20.0, 0.0, 10.0, 0.0]), ink::lilac().alpha(0.85));
-    s = s.stroke_path(&body, tf.len(1.6), LineCap::Round, ink::edge());
-    // A lilac seat cushion for a belly.
-    s = s.fill_path(&rrect(&tf, 44.0, 89.0, 78.0, 97.0, [4.0; 4]), ink::lilac().alpha(0.7));
+    if detail {
+        // Plush: short tufts of fur, lighter on the lit side.
+        for i in 0..90u32 {
+            let (u, v) = (hash(i * 2), hash(i * 2 + 1));
+            let x = 32.0 + u * 56.0;
+            let y = 22.0 + v * 80.0;
+            // Keep inside the bean, and off the face.
+            let inside = ((x - 60.0) / 30.0).powi(2) + ((y - 64.0) / if y < 64.0 { 44.0 } else { 30.0 }).powi(2) < 0.9;
+            let on_face = ((x - 60.0) / 23.0).powi(2) + ((y - 47.0) / 19.0).powi(2) < 1.0;
+            if !inside || on_face {
+                continue;
+            }
+            let ang = PI / 2.0 + (x - 60.0) * 0.02 + (hash(i + 500) - 0.5) * 0.8;
+            let len = 2.2 + hash(i + 900) * 1.6;
+            let lit = x + y < 105.0;
+            let c = if lit { Color::WHITE.alpha(0.22) } else { ink::lavender_deep().alpha(0.35) };
+            let tuft = Path::new().move_to(tf.p(x, y)).line_to(tf.p(x + ang.cos() * len, y + ang.sin() * len));
+            s = s.stroke_path(&tuft, tf.len(1.0), LineCap::Round, c);
+        }
+    }
+
+    // The face: the logo's cream tile, set into the hood with a soft shadow round it.
+    let (fx, fy) = (60.0 + gx * 1.2, 47.0 + gy * 0.8);
+    s = s.fill_path(&squircle(&tf, fx, fy + 1.2, 20.5, 17.0, 0.0), ink::lavender_deep().alpha(0.55));
+    s = s.fill_path_gradient(
+        &squircle(&tf, fx, fy, 19.0, 15.5, 0.0),
+        Gradient::radial(tf.p(fx - 6.0, fy - 7.0), [tf.len(30.0), tf.len(30.0)], [(0.0, Color::srgb(0xFFFDF8)), (0.6, ink::cream()), (1.0, Color::srgb(0xE6DDD0))]),
+    );
 
     // Cheeks.
-    let blush = if mood == Mood::Happy { 0.6 } else { 0.35 };
-    for x in [41.0f32, 81.0] {
-        let (path, g) = glow(&tf, x, 77.0, 6.5, ink::blush(), blush);
+    let blush = if mood == Mood::Happy { 0.7 } else { 0.45 };
+    for x in [fx - 11.5, fx + 11.5] {
+        let (path, g) = glow(&tf, x, fy + 5.5, 4.6, ink::blush(), blush);
         s = s.fill_path_gradient(&path, g);
     }
 
-    // Eyes: tall plum ovals with catchlights.
-    let blink = t % 4.1 > 3.97;
-    let (ex, ey) = (gx * 3.0, 68.0 + gy * 2.2);
-    let big = if listening || mood == Mood::Curious { 1.12 } else { 1.0 };
-    for x in [50.0f32, 72.0] {
+    // Eyes: tiny plum beads, wide apart; they're what make it calm.
+    let blink = t % 4.6 > 4.47;
+    let (ex, ey) = (gx * 2.0, fy - 1.0 + gy * 1.4);
+    let big = if listening || mood == Mood::Curious { 1.2 } else { 1.0 };
+    for x in [fx - 8.0, fx + 8.0] {
         let x = x + ex;
         match mood {
             Mood::Happy => {
-                let arc = Path::new().move_to(tf.p(x - 5.5, ey + 2.0)).quad_to(tf.p(x, ey - 6.0), tf.p(x + 5.5, ey + 2.0));
-                s = s.stroke_path(&arc, tf.len(2.6), LineCap::Round, ink::plum());
+                let arc = Path::new().move_to(tf.p(x - 3.2, ey + 1.2)).quad_to(tf.p(x, ey - 3.4), tf.p(x + 3.2, ey + 1.2));
+                s = s.stroke_path(&arc, tf.len(1.8), LineCap::Round, ink::plum());
             }
             Mood::Sleepy => {
-                let arc = Path::new().move_to(tf.p(x - 5.0, ey)).quad_to(tf.p(x, ey + 4.0), tf.p(x + 5.0, ey));
-                s = s.stroke_path(&arc, tf.len(2.4), LineCap::Round, ink::plum());
+                let arc = Path::new().move_to(tf.p(x - 3.0, ey)).quad_to(tf.p(x, ey + 2.4), tf.p(x + 3.0, ey));
+                s = s.stroke_path(&arc, tf.len(1.6), LineCap::Round, ink::plum());
             }
             _ if blink => {
-                let lid = Path::new().move_to(tf.p(x - 5.0, ey + 1.0)).quad_to(tf.p(x, ey + 3.0), tf.p(x + 5.0, ey + 1.0));
-                s = s.stroke_path(&lid, tf.len(2.4), LineCap::Round, ink::plum());
+                let lid = Path::new().move_to(tf.p(x - 2.8, ey + 0.5)).line_to(tf.p(x + 2.8, ey + 0.5));
+                s = s.stroke_path(&lid, tf.len(1.6), LineCap::Round, ink::plum());
             }
             _ => {
-                s = s.fill_path(&ellipse(&tf, x, ey, 4.6 * big, 6.4 * big), ink::plum());
-                s = s.fill_path(&ellipse(&tf, x + 1.6 + gx * 0.6, ey - 2.4, 1.7 * big, 1.9 * big), Color::WHITE);
-                s = s.fill_path(&ellipse(&tf, x - 1.6, ey + 2.6, 0.8, 0.8), Color::WHITE.alpha(0.75));
+                s = s.fill_path(&ellipse(&tf, x, ey, 2.5 * big, 2.9 * big), ink::plum());
+                s = s.fill_path(&ellipse(&tf, x + 0.9, ey - 1.0, 0.8 * big, 0.8 * big), Color::WHITE.alpha(0.9));
             }
         }
     }
-    // Brows for worry, and for curiosity or listening.
-    if mood == Mood::Sad || mood == Mood::Curious || listening {
-        for (x, side) in [(50.0f32, -1.0f32), (72.0, 1.0)] {
-            let tilt = if mood == Mood::Sad { 2.2 } else { -1.2 };
-            let brow = Path::new().move_to(tf.p(x + ex - side * 4.5, 58.5 - tilt)).line_to(tf.p(x + ex + side * 4.5, 58.5 + tilt));
-            s = s.stroke_path(&brow, tf.len(1.8), LineCap::Round, ink::plum().alpha(0.85));
+    if mood == Mood::Sad {
+        for (x, side) in [(fx - 8.0, -1.0f32), (fx + 8.0, 1.0)] {
+            let brow = Path::new().move_to(tf.p(x + ex - side * 3.0, ey - 6.5)).line_to(tf.p(x + ex + side * 3.0, ey - 4.8));
+            s = s.stroke_path(&brow, tf.len(1.3), LineCap::Round, ink::plum().alpha(0.8));
         }
     }
 
-    // Mouth.
-    let (mx, my) = (61.0 + ex * 0.5, 80.0);
-    let tongue = Color::srgb(0xE58BAA);
+    // Mouth: small.
+    let (mx, my) = (fx + ex * 0.4, fy + 6.2);
     if speaking {
         let m = p.mouth.clamp(0.0, 1.0);
-        let (rx, ry) = (3.6 + m * 1.6, 1.3 + m * 4.6);
-        s = s.fill_path(&ellipse(&tf, mx, my, rx, ry), ink::plum());
-        if m > 0.3 {
-            s = s.fill_path(&ellipse(&tf, mx, my + ry * 0.45, rx * 0.6, ry * 0.4), tongue);
-        }
+        s = s.fill_path(&ellipse(&tf, mx, my + 0.5, 1.9 + m * 1.2, 0.8 + m * 2.8), ink::plum());
     } else if mood == Mood::Happy {
-        let d = Path::new().move_to(tf.p(mx - 6.0, my - 1.5)).quad_to(tf.p(mx, my + 8.5), tf.p(mx + 6.0, my - 1.5)).close();
+        let d = Path::new().move_to(tf.p(mx - 3.4, my - 0.6)).quad_to(tf.p(mx, my + 4.6), tf.p(mx + 3.4, my - 0.6)).close();
         s = s.fill_path(&d, ink::plum());
-        s = s.fill_path(&ellipse(&tf, mx, my + 2.6, 3.0, 1.5), tongue);
     } else if listening {
-        s = s.fill_path(&ellipse(&tf, mx, my, 2.3, 2.6 + p.mic * 1.4), ink::plum());
-    } else if mood == Mood::Sleepy {
-        s = s.fill_path(&ellipse(&tf, mx, my + 1.0, 1.6, 2.0), ink::plum());
+        s = s.fill_path(&ellipse(&tf, mx, my + 0.4, 1.3, 1.5 + p.mic * 0.8), ink::plum());
     } else if mood == Mood::Sad {
-        let frown = Path::new().move_to(tf.p(mx - 4.5, my + 2.0)).quad_to(tf.p(mx, my - 2.5), tf.p(mx + 4.5, my + 2.0));
-        s = s.stroke_path(&frown, tf.len(2.2), LineCap::Round, ink::plum());
-    } else if thinking {
-        let hmm = Path::new().move_to(tf.p(mx - 3.0, my + 0.5)).line_to(tf.p(mx + 3.5, my - 0.8));
-        s = s.stroke_path(&hmm, tf.len(2.2), LineCap::Round, ink::plum());
-    } else {
-        let smile = Path::new().move_to(tf.p(mx - 5.0, my - 1.0)).quad_to(tf.p(mx, my + 3.8), tf.p(mx + 5.0, my - 1.0));
-        s = s.stroke_path(&smile, tf.len(2.2), LineCap::Round, ink::plum());
+        let frown = Path::new().move_to(tf.p(mx - 2.6, my + 1.4)).quad_to(tf.p(mx, my - 1.0), tf.p(mx + 2.6, my + 1.4));
+        s = s.stroke_path(&frown, tf.len(1.4), LineCap::Round, ink::plum());
+    } else if !matches!(mood, Mood::Sleepy) {
+        let smile = Path::new().move_to(tf.p(mx - 2.8, my - 0.4)).quad_to(tf.p(mx, my + 2.2), tf.p(mx + 2.8, my - 0.4));
+        s = s.stroke_path(&smile, tf.len(1.4), LineCap::Round, ink::plum());
     }
 
-    // Arms, by what it's doing.
-    let (l_sh, r_sh) = ((31.0, 74.0), (91.0, 74.0));
-    let swing = (t * 1.6).sin() * 1.5;
-    let (lh, rh) = if p.bounce > 0.3 || (mood == Mood::Happy && p.bounce > 0.0) {
-        ((16.0, 46.0 + (t * 10.0).sin() * 3.0), (104.0, 46.0 - (t * 10.0).sin() * 3.0))
-    } else if mood == Mood::Curious {
-        // A wave hello.
-        ((22.0, 90.0 + swing), (106.0 + (t * 9.0).sin() * 5.0, 48.0))
-    } else if listening {
-        // A hand cupped to the ear.
-        ((20.0, 56.0 - p.mic * 2.0), (100.0, 92.0 + swing))
-    } else if thinking {
-        // A hand on the chin.
-        ((22.0, 92.0 + swing), (70.0, 90.0))
-    } else if speaking {
-        ((20.0, 84.0 - p.mouth * 4.0), (102.0, 78.0 - p.mouth * 10.0 + (t * 3.0).sin() * 2.0))
-    } else if matches!(mood, Mood::Sad | Mood::Sleepy) {
-        ((28.0, 98.0), (94.0, 98.0))
-    } else {
-        ((21.0, 92.0 + swing), (99.0, 92.0 - swing))
+    // The emblem, held up in front: two tiles. Thinking spins them round each other; it's raised
+    // to show you when you hover, and lowered when sad or sleepy.
+    let lift = match mood {
+        Mood::Curious => -6.0,
+        Mood::Sad | Mood::Sleepy => 4.0,
+        _ if p.bounce > 0.2 => -8.0 * p.bounce,
+        _ => 0.0,
     };
-    s = arm(s, &tf, l_sh, lh);
-    s = arm(s, &tf, r_sh, rh);
+    let (cx, cy) = (60.0, 78.0 + lift);
+    let spin = if thinking { t * 2.6 } else { 0.0 };
+    let r = 5.6;
+    let (a1, a2) = (spin + PI * 1.25, spin + PI * 0.25);
+    let (t1, t2) = ((cx + a1.cos() * r, cy + a1.sin() * r), (cx + a2.cos() * r, cy + a2.sin() * r));
+    let (path, g) = glow(&tf, cx, cy, 15.0 + light * 6.0, Color::WHITE, 0.35 + light * 0.5);
+    s = s.fill_path_gradient(&path, g);
+    let tilt = if thinking { spin * 0.5 } else { (t * 1.2).sin() * 0.06 };
+    s = s.fill_path(&squircle(&tf, t1.0, t1.1, 8.2, 8.2, tilt), ink::cream());
+    s = s.fill_path(&squircle(&tf, t2.0, t2.1, 8.2, 8.2, tilt), ink::cream().mix(Color::WHITE, 0.4));
+    // Where they overlap, the logo's lilac.
+    s = s.fill_path(&squircle(&tf, cx, cy, 3.0, 3.0, tilt), ink::lilac().mix(ink::lavender(), light * 0.5));
 
-    // Thinking: three lavender sparks orbit above.
-    if thinking {
-        for i in 0..3 {
-            let a = t * 2.4 + i as f32 * TAU / 3.0;
-            let (sx, sy) = (60.0 + a.cos() * 40.0, 22.0 + a.sin() * 8.0);
-            let r = if a.sin() > 0.0 { 6.5 } else { 4.5 };
-            let (path, g) = glow(&ground, sx, sy, r, Color::srgb(0x9C86D0), 0.95);
-            s = s.fill_path_gradient(&path, g);
-        }
+    // Paws holding it, one waving hello when you come near.
+    let wave = mood == Mood::Curious;
+    let left = (cx - 15.5, cy + 2.0);
+    let right = if wave { (88.0 + (t * 8.0).sin() * 3.0, 54.0) } else { (cx + 15.5, cy + 2.0) };
+    for (x, y) in [left, right] {
+        s = s.fill_path_gradient(
+            &ellipse(&tf, x, y, 5.4, 5.8),
+            Gradient::radial(tf.p(x - 2.0, y - 2.0), [tf.len(8.0), tf.len(8.0)], [(0.0, ink::lavender_light()), (1.0, ink::lavender())]),
+        );
     }
 
-    // Listening: sound arcs by the cupped ear, swelling with your voice.
+    // Sound rings off the emblem while it listens.
     if listening {
         for i in 0..2 {
-            let r = (6.0 + i as f32 * 5.0) * (0.85 + p.mic * 0.5);
-            let arc = Path::new().move_to(tf.p(12.0, 54.0 - r)).quad_to(tf.p(12.0 - r * 0.9, 54.0), tf.p(12.0, 54.0 + r));
-            s = s.stroke_path(&arc, tf.len(2.0), LineCap::Round, ink::edge().alpha(0.9 - i as f32 * 0.35));
+            let rr = 14.0 + i as f32 * 6.0 + p.mic * 5.0;
+            s = s.stroke_path(&ellipse(&tf, cx, cy, rr, rr), tf.len(1.2), LineCap::Round, Color::WHITE.alpha((0.5 - i as f32 * 0.22) * (0.4 + p.mic)));
         }
     }
 
     // Sleepy: drifting z's.
     if mood == Mood::Sleepy {
         for i in 0..2 {
-            let phase = (t * 0.6 + i as f32 * 0.5) % 1.0;
-            let (zx, zy) = (90.0 + phase * 10.0, 30.0 - phase * 20.0);
-            let z = 3.8 - i as f32;
+            let phase = (t * 0.55 + i as f32 * 0.5) % 1.0;
+            let (zx, zy) = (88.0 + phase * 10.0, 24.0 - phase * 16.0);
+            let z = 3.4 - i as f32 * 0.9;
             let path = Path::new().move_to(ground.p(zx - z, zy - z)).line_to(ground.p(zx + z, zy - z)).line_to(ground.p(zx - z, zy + z)).line_to(ground.p(zx + z, zy + z));
-            s = s.stroke_path(&path, ground.len(1.6), LineCap::Round, ink::edge().alpha(0.9 * (1.0 - phase)));
+            s = s.stroke_path(&path, ground.len(1.5), LineCap::Round, ink::lavender_deep().alpha(0.9 * (1.0 - phase)));
         }
     }
     s

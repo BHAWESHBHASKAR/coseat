@@ -6,6 +6,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::Arc;
+use std::sync::mpsc::Sender;
 
 use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
@@ -20,18 +21,23 @@ pub fn running() -> bool {
 }
 
 /// Serve tool calls from `teach-mcp` processes, in the app.
-pub fn serve(ui: Ui, memory: Arc<Memory>) -> Result<()> {
+/// `control` lines (the same commands as stdin) go to `commands`.
+pub fn serve(ui: Ui, memory: Arc<Memory>, commands: Sender<String>) -> Result<()> {
     let path = socket_path();
     let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path)?;
     std::thread::Builder::new().name("coseat-teach".into()).spawn(move || {
         for conn in listener.incoming().flatten() {
-            let (ui, memory) = (ui.clone(), memory.clone());
+            let (ui, memory, commands) = (ui.clone(), memory.clone(), commands.clone());
             std::thread::spawn(move || {
                 let mut reader = BufReader::new(&conn);
                 let mut line = String::new();
                 while reader.read_line(&mut line).map(|n| n > 0).unwrap_or(false) {
                     let reply = match serde_json::from_str::<Value>(&line) {
+                        Ok(req) if req["tool"] == "control" => match req["args"]["line"].as_str() {
+                            Some(l) if commands.send(l.to_string()).is_ok() => json!({ "text": "ok" }),
+                            _ => json!({ "error": "no command" }),
+                        },
                         Ok(req) => match handle(&ui, &memory, req["tool"].as_str().unwrap_or(""), &req["args"]) {
                             Ok(text) => json!({ "text": text }),
                             Err(e) => json!({ "error": format!("{e:#}") }),
@@ -133,7 +139,11 @@ pub fn run_stdio() -> Result<()> {
             "ping" => json!({"result": {}}),
             "tools/list" => json!({"result": {"tools": tools()}}),
             "tools/call" => {
-                let (text, is_error) = match relay(&mut app, params["name"].as_str().unwrap_or(""), &params["arguments"]) {
+                // Only the listed tools: never `control`, which drives the app.
+                let name = params["name"].as_str().unwrap_or("");
+                let listed = tools().as_array().is_some_and(|t| t.iter().any(|t| t["name"] == name));
+                let result = if listed { relay(&mut app, name, &params["arguments"]) } else { Err(anyhow!("unknown tool {name}")) };
+                let (text, is_error) = match result {
                     Ok(t) => (t, false),
                     Err(e) => {
                         app = None;
@@ -151,6 +161,12 @@ pub fn run_stdio() -> Result<()> {
         out.flush()?;
     }
     Ok(())
+}
+
+/// `coseat ctl <command>`: send one command line to the running app.
+pub fn control(line: &str) -> Result<()> {
+    let mut app = None;
+    relay(&mut app, "control", &json!({ "line": line })).map(|_| ())
 }
 
 fn relay(app: &mut Option<BufReader<UnixStream>>, tool: &str, args: &Value) -> Result<String> {

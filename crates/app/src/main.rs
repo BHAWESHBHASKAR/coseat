@@ -13,8 +13,9 @@
 //! shortcut, checks what coseat needs, and lists what it remembers.
 //! Answers are spoken, or in text mode shown in the middle of the screen.
 //!
-//! Commands on stdin drive it without a microphone: `ask <question>`, `say <text>`,
-//! `point x y w h [label]`, `clear`, `open`, `close`, `mode voice|text`, `stop`, `quit`.
+//! Commands on stdin, or from `coseat ctl <command>` while it runs, drive it without a
+//! microphone: `ask <question>`, `say <text>`, `point x y w h [label]`, `clear`, `open`,
+//! `close`, `mode voice|text`, `agent claude|codex|antigravity`, `settings`, `stop`, `quit`.
 //! `coseat memory [forget N | clear]` lists or deletes what it remembers.
 //! `coseat teach-mcp` is the MCP server the agent starts; it talks to the running app.
 
@@ -241,9 +242,9 @@ fn memory_cli(args: &[String]) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn commands(p: Parts) {
-    for line in std::io::stdin().lock().lines() {
-        let Ok(line) = line else { break };
+/// Run command lines from stdin and from `coseat ctl`.
+fn commands(p: Parts, handle: AppHandle<Coseat>, lines: mpsc::Receiver<String>) {
+    for line in lines {
         let line = line.trim().to_string();
         let (cmd, rest) = line.split_once(' ').unwrap_or((line.as_str(), ""));
         match cmd {
@@ -282,9 +283,26 @@ fn commands(p: Parts) {
                 p.ears.send(EarsCmd::Cancel);
                 p.ui.settle();
             }
-            "quit" => std::process::exit(0),
+            "agent" => match brain::Kind::from_id(rest) {
+                Some(k) => {
+                    if let Err(e) = p.brain.set_agent(k) {
+                        p.ui.error(format!("{e:#}"));
+                    }
+                }
+                None => eprintln!("coseat: agent claude|codex|antigravity"),
+            },
+            "settings" => {
+                handle.update(|s, _| settings::refresh(s));
+                handle.open();
+                handle.focus();
+            }
+            "quit" => {
+                handle.quit();
+                std::thread::sleep(Duration::from_secs(2));
+                std::process::exit(0);
+            }
             "" => {}
-            other => eprintln!("coseat: unknown command {other:?} (ask | say | point | clear | open | close | mode | listen | dictate | stop | quit)"),
+            other => eprintln!("coseat: unknown command {other:?} (ask | say | point | clear | open | close | mode | agent | settings | listen | dictate | stop | quit)"),
         }
     }
 }
@@ -295,6 +313,13 @@ fn main() {
         Some("teach-mcp") => {
             if let Err(e) = teach::run_stdio() {
                 eprintln!("coseat teach-mcp: {e:#}");
+                std::process::exit(1);
+            }
+            return;
+        }
+        Some("ctl") => {
+            if let Err(e) = teach::control(&args[1..].join(" ")) {
+                eprintln!("coseat: {e:#}");
                 std::process::exit(1);
             }
             return;
@@ -340,7 +365,16 @@ fn main() {
                 std::process::exit(1);
             }
         };
-        if let Err(e) = teach::serve(ui.clone(), memory.clone()) {
+        let (lines_tx, lines) = mpsc::channel::<String>();
+        let stdin_lines = lines_tx.clone();
+        std::thread::spawn(move || {
+            for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+                if stdin_lines.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        if let Err(e) = teach::serve(ui.clone(), memory.clone(), lines_tx) {
             eprintln!("coseat: cannot serve teach tools: {e:#}");
             std::process::exit(1);
         }
@@ -436,7 +470,8 @@ fn main() {
             Err(e) => eprintln!("coseat: menu-bar icon unavailable: {e}"),
         }
 
-        std::thread::spawn(move || commands(parts));
+        let cmd_handle = app.handle();
+        std::thread::spawn(move || commands(parts, cmd_handle, lines));
         eprintln!("coseat: running with {agent}. {coseat_name} opens coseat, {dictate_name} dictates. Or type: ask <question>");
     }
 

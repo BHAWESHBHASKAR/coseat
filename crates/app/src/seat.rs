@@ -134,9 +134,9 @@ fn status_line(s: &Seat) -> Option<String> {
 
 fn chip(key: &'static str, label: String, active: bool, f: fn(&mut Seat, &mut Tx)) -> El {
     let (bg, fg) = if active {
-        (rune::oklch(0.78, 0.14, 60.0), rune::oklch(0.2, 0.02, 40.0))
+        (rune::Color::srgb(0xB7A5DB), rune::Color::srgb(0x2A2040))
     } else {
-        (rune::oklch(0.22, 0.0, 0.0).alpha(0.92), rune::oklch(0.9, 0.0, 0.0))
+        (rune::Color::srgb(0x2A2040).alpha(0.92), rune::Color::srgb(0xF3EFE6))
     };
     row().key(key).role("button").label(label.clone()).h(24.0).px(10.0).center().radius(12.0).fill(bg).hit().on_press(f).child(
         text(label).font(TextStyle::new(12.0, 600.0)).color(fg),
@@ -185,8 +185,8 @@ fn view(s: &Seat, _: &mut Cx<Seat>) -> El {
     let mut root = col().key("seat").w_full().h_full().gap(6.0).center_y().child(body);
     if let Some(line) = status_line(s) {
         root = root.child(
-            row().key("status").max_w(W - 8.0).h(26.0).px(12.0).center().radius(13.0).fill(rune::oklch(0.18, 0.0, 0.0).alpha(0.9)).child(
-                text(line).font(TextStyle::new(12.5, 550.0)).color(rune::oklch(0.93, 0.0, 0.0)),
+            row().key("status").max_w(W - 8.0).h(26.0).px(12.0).center().radius(13.0).fill(rune::Color::srgb(0x2A2040).alpha(0.92)).child(
+                text(line).font(TextStyle::new(12.5, 550.0)).color(rune::Color::srgb(0xF3EFE6)),
             ),
         );
     }

@@ -34,11 +34,11 @@ impl Pill {
 
 fn view(p: &Pill, _: &mut Cx<Pill>) -> El {
     let (label, dot) = match p.status {
-        Status::Listening => ("Listening", rune::oklch(0.68, 0.19, 25.0)),
-        Status::Thinking => ("Thinking", rune::oklch(0.8, 0.14, 80.0)),
-        Status::Speaking => ("Speaking", rune::oklch(0.75, 0.15, 150.0)),
+        Status::Listening => ("Listening", rune::Color::srgb(0xF0A6C4)),
+        Status::Thinking => ("Thinking", rune::Color::srgb(0xB7A5DB)),
+        Status::Speaking => ("Speaking", rune::Color::srgb(0xC9B8E8)),
         Status::Error => (p.note.as_str(), rune::oklch(0.65, 0.2, 30.0)),
-        Status::Dictating => ("Dictating", rune::oklch(0.72, 0.15, 250.0)),
+        Status::Dictating => ("Dictating", rune::Color::srgb(0x9C86D0)),
         Status::Idle => ("", rune::oklch(0.5, 0.0, 0.0)),
     };
     let listening = matches!(p.status, Status::Listening | Status::Dictating);
@@ -59,11 +59,11 @@ fn view(p: &Pill, _: &mut Cx<Pill>) -> El {
             .gap(space::S2)
             .center()
             .radius(18.0)
-            .fill(rune::oklch(0.2, 0.0, 0.0))
-            .border(1.0, rune::oklch(0.32, 0.0, 0.0))
+            .fill(rune::Color::srgb(0x2A2040))
+            .border(1.0, rune::Color::srgb(0xB7A5DB).alpha(0.4))
             .child(el().key("dot").size(8.0, 8.0).radius(4.0).fill(dot))
-            .child(text("coseat").key("name").font(type_::LABEL).color(rune::oklch(0.7, 0.0, 0.0)))
-            .child(text(label.to_string()).key("status").font(type_::LABEL).color(rune::oklch(0.94, 0.0, 0.0)))
+            .child(text("coseat").key("name").font(type_::LABEL).color(rune::Color::srgb(0xB7A5DB)))
+            .child(text(label.to_string()).key("status").font(type_::LABEL).color(rune::Color::srgb(0xF3EFE6)))
             .children(listening.then_some(meter)),
     )
 }

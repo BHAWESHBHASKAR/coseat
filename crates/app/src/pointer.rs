@@ -16,12 +16,13 @@ pub struct Pointer {
     pub below: bool,
 }
 
-fn orange() -> rune::Color {
-    rune::oklch(0.74, 0.18, 50.0)
+/// coseat's lavender, deepened so it shows on any screen.
+fn accent() -> rune::Color {
+    rune::Color::srgb(0x8F78D6)
 }
 
 fn view(p: &Pointer, _: &mut Cx<Pointer>) -> El {
-    let ring = el().key("ring").size(p.ring.0, p.ring.1).radius(10.0).border(3.0, orange());
+    let ring = el().key("ring").size(p.ring.0, p.ring.1).radius(10.0).border(3.0, accent());
     let chip = (!p.label.is_empty()).then(|| {
         row()
             .key("label")
@@ -29,8 +30,8 @@ fn view(p: &Pointer, _: &mut Cx<Pointer>) -> El {
             .px(10.0)
             .center()
             .radius(LABEL_H / 2.0)
-            .fill(orange())
-            .child(text(p.label.clone()).font(type_::LABEL).color(rune::oklch(0.18, 0.0, 0.0)))
+            .fill(accent())
+            .child(text(p.label.clone()).font(type_::LABEL).color(rune::Color::srgb(0xFFFFFF)))
     });
     let mut c = col().key("pointer").w_full().h_full().gap(GAP).center();
     match (chip, p.below) {

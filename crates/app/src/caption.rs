@@ -27,10 +27,10 @@ fn view(c: &Caption, _: &mut Cx<Caption>) -> El {
             .px(22.0)
             .py(18.0)
             .radius(24.0)
-            .fill(rune::oklch(0.17, 0.005, 60.0).alpha(0.94))
-            .border(1.0, rune::oklch(0.36, 0.02, 60.0))
+            .fill(rune::Color::srgb(0x221A33).alpha(0.95))
+            .border(1.0, rune::Color::srgb(0xB7A5DB).alpha(0.45))
             .child(canvas(mascot::draw(&face, 40.0)).key("face").size(40.0, 40.0))
-            .child(text(c.text.clone()).key("words").w(words_w).wrap().font(TextStyle::new(20.0, 520.0)).color(rune::oklch(0.97, 0.0, 0.0))),
+            .child(text(c.text.clone()).key("words").w(words_w).wrap().font(TextStyle::new(20.0, 520.0)).color(rune::Color::srgb(0xF3EFE6))),
     )
 }
 

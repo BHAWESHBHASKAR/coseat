@@ -184,6 +184,7 @@ impl Brain {
             kill(&mut g);
             g.outstanding = 0;
         }
+        self.ui.heard(question.clone());
         let remembered = self.memory.brief();
         let mut message = String::new();
         if !remembered.is_empty() {
@@ -312,8 +313,32 @@ impl Brain {
         let text = clean(text);
         if turn == self.ui.epoch() && text.chars().any(char::is_alphanumeric) {
             eprintln!("coseat: says {text:?}");
+            self.ui.reply(text.clone());
             voice::say(&self.voice, &self.ui, turn, text);
         }
+    }
+
+    /// Show the agent's tool calls as plain activity, for the current turn only.
+    fn doing(&self, tool: &str, input: &Value) {
+        if self.lock().turn != self.ui.epoch() {
+            return;
+        }
+        let tool = tool.rsplit("__").next().unwrap_or(tool);
+        let what = match tool {
+            "see" | "screenshot" => "Looking at your screen".to_string(),
+            "zoom" => "Taking a closer look".to_string(),
+            "get_context" => "Checking what changed".to_string(),
+            "point_at" => match input["label"].as_str().filter(|l| !l.is_empty()) {
+                Some(l) => format!("Pointing: {l}"),
+                None => "Pointing it out".to_string(),
+            },
+            "clear" => "Clearing the pointer".to_string(),
+            "remember" => format!("Remembering: {}", input["fact"].as_str().unwrap_or("that")),
+            "forget" => "Forgetting that".to_string(),
+            "memories" => "Checking my notes".to_string(),
+            other => format!("Using {other}"),
+        };
+        self.ui.activity(what);
     }
 
     fn done(&self, error: Option<String>) {
@@ -341,6 +366,8 @@ impl Brain {
                     for block in v["message"]["content"].as_array().into_iter().flatten() {
                         if block["type"] == "text" {
                             self.speak(block["text"].as_str().unwrap_or(""));
+                        } else if block["type"] == "tool_use" {
+                            self.doing(block["name"].as_str().unwrap_or(""), &block["input"]);
                         }
                     }
                 }
@@ -353,6 +380,9 @@ impl Brain {
                 }
                 (Kind::Codex, "item.completed") if v["item"]["type"] == "agent_message" => {
                     self.speak(v["item"]["text"].as_str().unwrap_or(""));
+                }
+                (Kind::Codex, "item.started") if v["item"]["type"] == "mcp_tool_call" => {
+                    self.doing(v["item"]["tool"].as_str().unwrap_or(""), &v["item"]["arguments"]);
                 }
                 (Kind::Codex, "turn.completed") => self.done(None),
                 (Kind::Codex, "turn.failed" | "error") => {

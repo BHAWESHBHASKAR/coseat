@@ -10,12 +10,26 @@ pub enum Status {
     Thinking,
     Speaking,
     Error,
+    /// Recording for dictation: the words get typed, not answered.
+    Dictating,
 }
 
 pub struct Pill {
     pub status: Status,
     /// What went wrong, shown with `Status::Error`.
     pub note: String,
+    /// Recent mic levels, 0 to 1, newest last.
+    pub levels: Vec<f32>,
+}
+
+const BARS: usize = 12;
+
+impl Pill {
+    pub fn push_level(&mut self, level: f32) {
+        self.levels.push(level);
+        let extra = self.levels.len().saturating_sub(BARS);
+        self.levels.drain(..extra);
+    }
 }
 
 fn view(p: &Pill, _: &mut Cx<Pill>) -> El {
@@ -24,8 +38,17 @@ fn view(p: &Pill, _: &mut Cx<Pill>) -> El {
         Status::Thinking => ("Thinking", rune::oklch(0.8, 0.14, 80.0)),
         Status::Speaking => ("Speaking", rune::oklch(0.75, 0.15, 150.0)),
         Status::Error => (p.note.as_str(), rune::oklch(0.65, 0.2, 30.0)),
+        Status::Dictating => ("Dictating", rune::oklch(0.72, 0.15, 250.0)),
         Status::Idle => ("", rune::oklch(0.5, 0.0, 0.0)),
     };
+    let listening = matches!(p.status, Status::Listening | Status::Dictating);
+    let mut meter = row().key("meter").h(20.0).gap(2.0).center_y();
+    if listening {
+        for i in 0..BARS {
+            let l = p.levels.get(p.levels.len().wrapping_sub(BARS - i)).copied().unwrap_or(0.0);
+            meter = meter.child(el().size(3.0, 3.0 + l * 17.0).radius(1.5).fill(dot));
+        }
+    }
     row().key("pill-area").w_full().h_full().center().child(
         row()
             .key("pill")
@@ -40,7 +63,8 @@ fn view(p: &Pill, _: &mut Cx<Pill>) -> El {
             .border(1.0, rune::oklch(0.32, 0.0, 0.0))
             .child(el().key("dot").size(8.0, 8.0).radius(4.0).fill(dot))
             .child(text("coseat").key("name").font(type_::LABEL).color(rune::oklch(0.7, 0.0, 0.0)))
-            .child(text(label.to_string()).key("status").font(type_::LABEL).color(rune::oklch(0.94, 0.0, 0.0))),
+            .child(text(label.to_string()).key("status").font(type_::LABEL).color(rune::oklch(0.94, 0.0, 0.0)))
+            .children(listening.then_some(meter)),
     )
 }
 
@@ -52,10 +76,11 @@ pub fn install<S: 'static>(app: &mut App<S>) -> OverlayHandle<Pill> {
         Ok("thinking") => Status::Thinking,
         Ok("speaking") => Status::Speaking,
         Ok("error") => Status::Error,
+        Ok("dictating") => Status::Dictating,
         _ => Status::Idle,
     };
     let note = if status == Status::Error { "Speech needs the Hex app".to_string() } else { String::new() };
-    let pill = app.overlay(OverlaySpec::new("pill", (520.0, 44.0), view).margin(12.0), Pill { status, note });
+    let pill = app.overlay(OverlaySpec::new("pill", (520.0, 44.0), view).margin(12.0), Pill { status, note, levels: vec![0.2, 0.5, 0.9, 0.6, 0.3, 0.7, 1.0, 0.5, 0.3, 0.6, 0.4, 0.2] });
     pill.set_edge(ScreenEdge::Top);
     pill.set_exclude_from_capture(true);
     if status == Status::Idle {

@@ -96,7 +96,9 @@ fn run(rx: &Receiver<EarsCmd>, ui: &Ui, recording: &AtomicBool, heard: &dyn Fn(P
         }
         match transcribe(&samples, rate) {
             Ok(text) if !text.trim().is_empty() => {
-                eprintln!("coseat: heard {text:?}");
+                if purpose == Purpose::Dictate {
+                    eprintln!("coseat: dictated {} characters", text.trim().chars().count());
+                }
                 heard(purpose, text.trim().to_string());
             }
             Ok(_) => ui.settle(),

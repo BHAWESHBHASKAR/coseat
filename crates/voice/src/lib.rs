@@ -353,16 +353,29 @@ pub fn sentences(text: &str) -> Vec<String> {
 /// Open the default speakers. Some devices (Bluetooth headphones) reject rodio's default
 /// 2048-sample buffer, so smaller fixed sizes are tried next.
 pub fn open_output() -> Result<rodio::MixerDeviceSink> {
-    let mut last = match rodio::DeviceSinkBuilder::open_default_sink() {
-        Ok(s) => return Ok(s),
-        Err(e) => e,
+    open_output_watched(std::sync::Arc::default())
+}
+
+/// Like [`open_output`], and sets `broken` when the stream reports a problem, such as the
+/// system switching output device (headphones connecting, or a Bluetooth headset changing mode
+/// when a mic opens). The stream may then be playing at the wrong rate: reopen it.
+pub fn open_output_watched(broken: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<rodio::MixerDeviceSink> {
+    let on_error = move |e: rodio::cpal::Error| {
+        eprintln!("audio output: {e}");
+        broken.store(true, std::sync::atomic::Ordering::SeqCst);
     };
-    for frames in [1024, 512, 256] {
-        match rodio::DeviceSinkBuilder::from_default_device()
-            .and_then(|b| b.with_buffer_size(rodio::cpal::BufferSize::Fixed(frames)).open_stream())
-        {
+    let mut last = None;
+    for frames in [None, Some(1024), Some(512), Some(256)] {
+        let opened = rodio::DeviceSinkBuilder::from_default_device().and_then(|b| {
+            let b = b.with_error_callback(on_error.clone());
+            match frames {
+                Some(f) => b.with_buffer_size(rodio::cpal::BufferSize::Fixed(f)).open_stream(),
+                None => b.open_stream(),
+            }
+        });
+        match opened {
             Ok(s) => return Ok(s),
-            Err(e) => last = e,
+            Err(e) => last = Some(e),
         }
     }
     Err(anyhow::anyhow!("no audio output: {last:?}"))

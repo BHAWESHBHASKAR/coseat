@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use coseat_voice::{Engine, SAMPLE_RATE, model_dir, open_output};
+use coseat_voice::{Engine, SAMPLE_RATE, model_dir, open_output_watched};
 use rodio::Source;
 
 use crate::seat::Live;
@@ -111,14 +111,18 @@ fn load(engine: &mut Option<Engine>, ui: &Ui) -> bool {
 
 fn run(rx: &Receiver<VoiceCmd>, ui: &Ui) {
     let mut engine: Option<Engine> = None;
-    let out = match open_output() {
-        Ok(o) => o,
+    // Reopened on the current device whenever the old stream reports trouble.
+    let broken = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (mut _out, mut player) = match open_output_watched(broken.clone()) {
+        Ok(o) => {
+            let p = rodio::Player::connect_new(o.mixer());
+            (o, p)
+        }
         Err(e) => {
             ui.error(format!("{e:#}"));
             return;
         }
     };
-    let player = rodio::Player::connect_new(out.mixer());
     let mut playing_epoch = 0;
     let mut last_spoke = Instant::now();
     loop {
@@ -129,6 +133,16 @@ fn run(rx: &Receiver<VoiceCmd>, ui: &Ui) {
                 load(&mut engine, ui);
             }
             Ok(VoiceCmd::Say { epoch, text }) => {
+                if player.empty() && broken.swap(false, Ordering::SeqCst) {
+                    match open_output_watched(broken.clone()) {
+                        Ok(o) => {
+                            player = rodio::Player::connect_new(o.mixer());
+                            _out = o;
+                            eprintln!("coseat: audio output reopened on the current device");
+                        }
+                        Err(e) => eprintln!("coseat: could not reopen audio output: {e:#}"),
+                    }
+                }
                 if epoch == ui.epoch() && load(&mut engine, ui) {
                     playing_epoch = epoch;
                     speak(engine.as_mut().expect("engine loaded"), &player, ui, epoch, &text);

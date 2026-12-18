@@ -4,7 +4,7 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 use anyhow::Result;
-use coseat_voice::{SAMPLE_RATE, Voice, model_dir, sentences};
+use coseat_voice::{Engine, SAMPLE_RATE, model_dir, sentences};
 
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1).collect::<Vec<_>>();
@@ -19,8 +19,8 @@ fn main() -> Result<()> {
     let text = if args.is_empty() { std::io::read_to_string(std::io::stdin())? } else { args.join(" ") };
 
     let t = Instant::now();
-    let mut voice = Voice::load(&model_dir(), std::env::var("COSEAT_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4))?;
-    eprintln!("loaded in {:.1}s", t.elapsed().as_secs_f32());
+    let mut voice = Engine::start(&model_dir(), std::env::var("COSEAT_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4))?;
+    eprintln!("{:?} voice ready in {:.1}s", voice.kind(), t.elapsed().as_secs_f32());
 
     let (tx, rx) = mpsc::channel::<Vec<f32>>();
     let player = std::thread::spawn(move || -> Result<Vec<f32>> {

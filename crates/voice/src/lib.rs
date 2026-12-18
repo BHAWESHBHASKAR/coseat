@@ -1,4 +1,7 @@
-//! Chatterbox Turbo text-to-speech on ONNX Runtime.
+//! Chatterbox Turbo text-to-speech: Apple GPU through an MLX helper, else ONNX Runtime on the CPU.
+
+mod gpu;
+pub use gpu::{Engine, EngineKind};
 
 use std::fs;
 use std::io::{Read, Write};
@@ -10,8 +13,10 @@ use ort::session::builder::GraphOptimizationLevel;
 use ort::value::{DynValue, Tensor};
 
 pub const SAMPLE_RATE: u32 = 24_000;
+/// coseat's voice: Chatterbox Turbo's own default speaker, so both engines sound the same.
+const REFERENCE_WAV: &[u8] = include_bytes!("../assets/coseat-voice.wav");
+const REFERENCE_CLIP: &str = "coseat-voice.wav";
 const MODEL_REPO: &str = "ResembleAI/chatterbox-turbo-ONNX";
-const VOICE_REPO: &str = "onnx-community/chatterbox-ONNX";
 const START_SPEECH: i64 = 6561;
 const STOP_SPEECH: i64 = 6562;
 const SILENCE: i64 = 4299;
@@ -69,7 +74,10 @@ pub fn ensure_models(dir: &Path) -> Result<()> {
         download(MODEL_REPO, &format!("onnx/{g}_data"), &dir.join(format!("{g}_data")))?;
     }
     download(MODEL_REPO, "tokenizer.json", &dir.join("tokenizer.json"))?;
-    download(VOICE_REPO, "default_voice.wav", &dir.join("default_voice.wav"))?;
+    let clip = dir.join(REFERENCE_CLIP);
+    if !clip.exists() {
+        fs::write(&clip, REFERENCE_WAV)?;
+    }
     Ok(())
 }
 
@@ -189,11 +197,11 @@ impl Voice {
     pub fn load(dir: &Path, threads: usize) -> Result<Self> {
         ensure_models(dir)?;
         let env = ort::init().with_name("coseat-voice").build()?;
-        let cache = dir.join("speaker.bin");
+        let cache = dir.join("coseat-voice.speaker");
         let speaker = match Speaker::load(&cache) {
             Ok(s) => s,
             Err(_) => {
-                let s = Speaker::from_clip(&env, &dir.join(graph_name("speech_encoder")), &dir.join("default_voice.wav"), threads)?;
+                let s = Speaker::from_clip(&env, &dir.join(graph_name("speech_encoder")), &dir.join(REFERENCE_CLIP), threads)?;
                 s.save(&cache)?;
                 s
             }

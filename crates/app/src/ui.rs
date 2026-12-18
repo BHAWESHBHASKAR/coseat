@@ -52,7 +52,7 @@ pub fn saved_text_mode() -> bool {
 }
 
 /// Leave out the voice's expression tags when showing text.
-fn plain(text: &str) -> String {
+pub fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut depth = 0;
     for c in text.chars() {

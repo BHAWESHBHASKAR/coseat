@@ -51,6 +51,7 @@ fn accent() -> Color {
 
 const MIC_PANE: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
 const AX_PANE: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+const INPUT_PANE: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent";
 const SCREEN_PANE: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
 
 /// Look at what coseat needs, cheaply: files and programs only.
@@ -116,7 +117,20 @@ pub fn refresh(s: &mut Coseat) {
             _ => "",
         },
         facts: p.memory.list().unwrap_or_default(),
-        checks: checks(),
+        checks: {
+            let mut c = checks();
+            c.insert(
+                0,
+                Check {
+                    key: "check-keys",
+                    label: "Shortcuts",
+                    ok: Some(s.shortcut_errors.is_empty()),
+                    detail: if s.shortcut_errors.is_empty() { "⌘⌘, ⌥⌥ and ⌃⌥Space are ready".into() } else { "Allow coseat in Input Monitoring, then quit and reopen it".into() },
+                    fix: (!s.shortcut_errors.is_empty()).then_some(Fix::Open("Open settings", INPUT_PANE)),
+                },
+            );
+            c
+        },
         note: String::new(),
     };
 }

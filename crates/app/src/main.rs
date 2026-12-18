@@ -72,6 +72,8 @@ pub(crate) struct Coseat {
     dictate_key: Option<ShortcutModifier>,
     /// The settings window's contents.
     pub panel: settings::Panel,
+    /// Shortcuts the system refused, as words for the settings window.
+    pub shortcut_errors: Vec<String>,
     /// Keeps Seat's eyes on the pointer.
     pointer_watch: Option<rune::DesktopPointerSubscription>,
     /// When the current hold began, per shortcut.
@@ -393,6 +395,7 @@ fn main() {
         let agent = parts.brain.agent_name();
 
         let p = parts.clone();
+        let p_err = parts.ui.clone();
         let handle = app.handle();
         app.handle().update(move |s, _| {
             // Once running, on the UI thread: the screen size, and the pointer for Seat's eyes.
@@ -410,6 +413,13 @@ fn main() {
             s.dictate_key = Some(dictate_key);
             if crate::prefs::dictation() {
                 set_dictation(s, true);
+            }
+            for e in handle.take_shortcut_errors() {
+                eprintln!("coseat: shortcut unavailable: {e}");
+                s.shortcut_errors.push(e.to_string());
+            }
+            if !s.shortcut_errors.is_empty() {
+                p_err.error("Shortcuts need permission: open coseat's Settings");
             }
         });
         watch_escape(app.handle(), parts.ui.clone());

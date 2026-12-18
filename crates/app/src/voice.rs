@@ -91,9 +91,15 @@ impl Source for Meter {
     }
 }
 
-fn load(engine: &mut Option<Engine>, ui: &Ui) -> bool {
+/// Chatterbox failed to start this recently: use the system voice rather than retrying.
+const RETRY_AFTER: Duration = Duration::from_secs(60);
+
+fn load(engine: &mut Option<Engine>, ui: &Ui, failed: &mut Option<Instant>) -> bool {
     if engine.is_some() {
         return true;
+    }
+    if std::env::var("COSEAT_VOICE_ENGINE").as_deref() == Ok("system") || failed.is_some_and(|t| t.elapsed() < RETRY_AFTER) {
+        return false;
     }
     let t = Instant::now();
     match Engine::start(&model_dir(), THREADS) {
@@ -103,14 +109,42 @@ fn load(engine: &mut Option<Engine>, ui: &Ui) -> bool {
             true
         }
         Err(e) => {
-            ui.error(format!("Voice failed to start: {e}"));
+            if failed.is_none() {
+                ui.error(format!("Voice failed to start ({e}); using the Mac's voice"));
+            }
+            *failed = Some(Instant::now());
             false
         }
     }
 }
 
+/// The operating system's own voice, when Chatterbox can't run. Returns when done or stopped.
+fn system_say(ui: &Ui, epoch: u64, text: &str) {
+    let words = crate::ui::plain(text);
+    if words.is_empty() || !cfg!(target_os = "macos") {
+        return;
+    }
+    let Ok(mut child) = std::process::Command::new("say").arg(&words).spawn() else { return };
+    ui.audible.store(true, Ordering::SeqCst);
+    ui.settle();
+    let mut tick = 0u32;
+    while matches!(child.try_wait(), Ok(None)) {
+        if epoch != ui.epoch() {
+            let _ = child.kill();
+            break;
+        }
+        tick += 1;
+        ui.live.set_mouth(if tick % 3 == 0 { 0.15 } else { 0.55 });
+        std::thread::sleep(Duration::from_millis(80));
+    }
+    let _ = child.wait();
+    ui.live.set_mouth(0.0);
+    ui.audible.store(false, Ordering::SeqCst);
+}
+
 fn run(rx: &Receiver<VoiceCmd>, ui: &Ui) {
     let mut engine: Option<Engine> = None;
+    let mut failed: Option<Instant> = None;
     // Reopened on the current device whenever the old stream reports trouble.
     let broken = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (mut _out, mut player) = match open_output_watched(broken.clone()) {
@@ -130,7 +164,7 @@ fn run(rx: &Receiver<VoiceCmd>, ui: &Ui) {
         let wait = if player.empty() { UNLOAD_AFTER } else { TICK };
         match rx.recv_timeout(wait) {
             Ok(VoiceCmd::Warm) => {
-                load(&mut engine, ui);
+                load(&mut engine, ui, &mut failed);
             }
             Ok(VoiceCmd::Say { epoch, text }) => {
                 if player.empty() && broken.swap(false, Ordering::SeqCst) {
@@ -143,9 +177,14 @@ fn run(rx: &Receiver<VoiceCmd>, ui: &Ui) {
                         Err(e) => eprintln!("coseat: could not reopen audio output: {e:#}"),
                     }
                 }
-                if epoch == ui.epoch() && load(&mut engine, ui) {
-                    playing_epoch = epoch;
-                    speak(engine.as_mut().expect("engine loaded"), &player, ui, epoch, &text);
+                if epoch == ui.epoch() {
+                    if load(&mut engine, ui, &mut failed) {
+                        playing_epoch = epoch;
+                        speak(engine.as_mut().expect("engine loaded"), &player, ui, epoch, &text);
+                    } else {
+                        eprintln!("coseat: speaking with the system voice: {text:?}");
+                        system_say(ui, epoch, &text);
+                    }
                     last_spoke = Instant::now();
                 }
                 ui.pending_speech.fetch_sub(1, Ordering::SeqCst);

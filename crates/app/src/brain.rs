@@ -2,7 +2,8 @@
 //!
 //! Claude Code runs as one long session fed over stdin, started when the hotkey goes down so
 //! it's warm by the time the question is transcribed. Codex runs once per question, resuming
-//! its thread. Either way the agent's words go to the voice as they arrive.
+//! its thread. Claude's words stream in token by token and each sentence goes to the voice (or
+//! the caption) the moment it ends, so speech starts while the rest is still being written.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
@@ -184,7 +185,10 @@ impl Brain {
             kill(&mut g);
             g.outstanding = 0;
         }
-        self.ui.heard(question.clone());
+        self.ui.heard(&question);
+        if !self.ui.text_mode() {
+            let _ = self.voice.send(VoiceCmd::Warm);
+        }
         let remembered = self.memory.brief();
         let mut message = String::new();
         if !remembered.is_empty() {
@@ -243,7 +247,7 @@ impl Brain {
         let model = std::env::var("COSEAT_MODEL").unwrap_or_else(|_| "sonnet".into());
         let mut cmd = Command::new(claude);
         cmd.current_dir(&dir)
-            .args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"])
+            .args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages"])
             .args(["--strict-mcp-config", "--mcp-config"])
             .arg(&mcp)
             .args(["--tools", "", "--allowedTools", &CLAUDE_TOOLS.join(",")])
@@ -313,8 +317,10 @@ impl Brain {
         let text = clean(text);
         if turn == self.ui.epoch() && text.chars().any(char::is_alphanumeric) {
             eprintln!("coseat: says {text:?}");
-            self.ui.reply(text.clone());
-            voice::say(&self.voice, &self.ui, turn, text);
+            self.ui.reply(&text);
+            if !self.ui.text_mode() {
+                voice::say(&self.voice, &self.ui, turn, text);
+            }
         }
     }
 
@@ -355,6 +361,9 @@ impl Brain {
     }
 
     fn read(&self, stdout: impl Read, id: u64, kind: Kind) {
+        // Text streamed so far that doesn't end a sentence yet, and whether this message streamed.
+        let mut pending = String::new();
+        let mut streamed = false;
         for line in BufReader::new(stdout).lines() {
             let Ok(line) = line else { break };
             let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
@@ -362,10 +371,34 @@ impl Brain {
                 (Kind::Claude, "system") if v["subtype"] == "init" => {
                     self.lock().session = v["session_id"].as_str().map(String::from);
                 }
+                (Kind::Claude, "stream_event") => {
+                    let ev = &v["event"];
+                    match ev["type"].as_str().unwrap_or("") {
+                        "message_start" => {
+                            pending.clear();
+                            streamed = false;
+                        }
+                        "content_block_delta" if ev["delta"]["type"] == "text_delta" => {
+                            streamed = true;
+                            pending.push_str(ev["delta"]["text"].as_str().unwrap_or(""));
+                            while let Some(end) = sentence_end(&pending) {
+                                let rest = pending.split_off(end);
+                                self.speak(&pending);
+                                pending = rest;
+                            }
+                        }
+                        "content_block_stop" if !pending.trim().is_empty() => {
+                            self.speak(&std::mem::take(&mut pending));
+                        }
+                        _ => {}
+                    }
+                }
                 (Kind::Claude, "assistant") => {
                     for block in v["message"]["content"].as_array().into_iter().flatten() {
                         if block["type"] == "text" {
-                            self.speak(block["text"].as_str().unwrap_or(""));
+                            if !streamed {
+                                self.speak(block["text"].as_str().unwrap_or(""));
+                            }
                         } else if block["type"] == "tool_use" {
                             self.doing(block["name"].as_str().unwrap_or(""), &block["input"]);
                         }
@@ -422,6 +455,24 @@ fn kill(g: &mut Inner) {
             let _ = p.child.wait();
         });
     }
+}
+
+/// Where the first whole sentence in `s` ends, if one does: after `.`, `!`, `?` or a line break
+/// that's followed by more text.
+fn sentence_end(s: &str) -> Option<usize> {
+    let mut chars = s.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let next = chars.peek().map(|&(_, n)| n);
+        let ends = match c {
+            '\n' => true,
+            '.' | '!' | '?' => next.is_some_and(char::is_whitespace),
+            _ => false,
+        };
+        if ends && next.is_some() && s[..i].chars().any(char::is_alphanumeric) {
+            return Some(i + c.len_utf8());
+        }
+    }
+    None
 }
 
 /// Markdown and code marks read badly aloud.

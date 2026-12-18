@@ -2,26 +2,29 @@
 //!
 //! - **⌥⌥ Dictate:** double-tap Option and hold while you speak; the words are typed where
 //!   your cursor is. Double-tap and let go for hands-free: it stops when you go quiet.
-//! - **⌘⌘ coseat:** double-tap Command to open the coseat panel (Seat the mascot, what it's
-//!   doing, the conversation). Hold and speak, or let go for hands-free. It looks at your screen,
-//!   circles where to go, and talks you through it. Double-tap again to stop it.
-//! - **⌃⌥Space:** hold to ask without opening the panel.
+//! - **⌘⌘ coseat:** double-tap Command to bring up Seat, the mascot. Hold and speak, or let go
+//!   for hands-free. It looks at your screen, circles where to go, and talks you through it.
+//!   Double-tap again to stop it. Click Seat to talk; hover it to switch voice or text answers.
+//! - **⌃⌥Space:** hold to ask without bringing up Seat.
+//!
+//! Answers are spoken, or in text mode shown in the middle of the screen.
 //!
 //! Commands on stdin drive it without a microphone: `ask <question>`, `say <text>`,
-//! `point x y w h [label]`, `clear`, `open`, `close`, `stop`, `quit`.
+//! `point x y w h [label]`, `clear`, `open`, `close`, `mode voice|text`, `stop`, `quit`.
 //! `coseat memory [forget N | clear]` lists or deletes what it remembers.
 //! `coseat teach-mcp` is the MCP server the agent starts; it talks to the running app.
 
 #![forbid(unsafe_code)]
 
 mod brain;
+mod caption;
 mod ears;
 mod mascot;
 mod memory;
-mod panel;
 mod paths;
 mod pill;
 mod pointer;
+mod seat;
 mod teach;
 mod typer;
 mod ui;
@@ -37,7 +40,7 @@ use rune::{App, AppSpec, Cx, El, GlobalShortcutEvent, ShortcutModifier, Shortcut
 use crate::brain::Brain;
 use crate::ears::{Ears, EarsCmd, Purpose};
 use crate::memory::Memory;
-use crate::panel::Action;
+use crate::seat::{Action, Live};
 use crate::ui::Ui;
 use crate::voice::VoiceCmd;
 
@@ -55,6 +58,8 @@ struct Parts {
 #[derive(Default)]
 struct Coseat {
     parts: Option<Parts>,
+    /// Keeps Seat's eyes on the pointer.
+    pointer_watch: Option<rune::DesktopPointerSubscription>,
     /// When the current hold began, per shortcut.
     dictate_down: Option<Instant>,
     ask_down: Option<Instant>,
@@ -76,7 +81,9 @@ fn start_ask(p: &Parts, hands_free: bool) {
     stop(p);
     p.ui.listening(Purpose::Ask);
     p.ears.send(EarsCmd::Start { purpose: Purpose::Ask, hands_free });
-    let _ = p.voice.send(VoiceCmd::Warm);
+    if !p.ui.text_mode() {
+        let _ = p.voice.send(VoiceCmd::Warm);
+    }
     p.brain.warm();
 }
 
@@ -117,7 +124,7 @@ fn on_coseat(s: &mut Coseat, ev: GlobalShortcutEvent, _: &mut Tx) {
             s.ask_down = None;
         }
         ShortcutPhase::Pressed => {
-            p.ui.open_panel();
+            p.ui.open_seat();
             start_ask(&p, false);
             s.ask_down = Some(Instant::now());
         }
@@ -125,7 +132,7 @@ fn on_coseat(s: &mut Coseat, ev: GlobalShortcutEvent, _: &mut Tx) {
     }
 }
 
-/// ⌃⌥Space: hold to ask, no panel.
+/// ⌃⌥Space: hold to ask, without Seat.
 fn on_quick_ask(s: &mut Coseat, ev: GlobalShortcutEvent, _: &mut Tx) {
     let Some(p) = s.parts.clone() else { return };
     match ev.phase {
@@ -192,10 +199,15 @@ fn commands(p: Parts) {
                 }
             }
             "clear" => p.ui.clear_pointer(),
-            "open" => p.ui.open_panel(),
-            "close" => p.ui.close_panel(),
+            "open" => p.ui.open_seat(),
+            "close" => p.ui.close_seat(),
+            "mode" => match rest {
+                "text" => p.ui.set_text_mode(true),
+                "voice" => p.ui.set_text_mode(false),
+                _ => p.ui.set_text_mode(!p.ui.text_mode()),
+            },
             "listen" => {
-                p.ui.open_panel();
+                p.ui.open_seat();
                 start_ask(&p, true);
             }
             "dictate" => {
@@ -209,7 +221,7 @@ fn commands(p: Parts) {
             }
             "quit" => std::process::exit(0),
             "" => {}
-            other => eprintln!("coseat: unknown command {other:?} (ask | say | point | clear | open | close | listen | dictate | stop | quit)"),
+            other => eprintln!("coseat: unknown command {other:?} (ask | say | point | clear | open | close | mode | listen | dictate | stop | quit)"),
         }
     }
 }
@@ -251,8 +263,10 @@ fn main() {
         .global_shortcut_hold("ctrl+alt+space", on_quick_ask);
     let pill = pill::install(&mut app);
     let pointer = pointer::install(&mut app);
-    let panel = panel::install(&mut app, hint.clone());
-    let ui = Ui::new(pill, pointer, panel.clone());
+    let caption = caption::install(&mut app);
+    let live = Live::default();
+    let seat = seat::install(&mut app, live.clone(), ui::saved_text_mode());
+    let ui = Ui::new(pill, pointer, seat.clone(), caption, live);
 
     let mut tray_keep = None;
     if !headless {
@@ -282,23 +296,37 @@ fn main() {
         let agent = parts.brain.agent_name();
 
         let p = parts.clone();
-        app.handle().update(move |s, _| s.parts = Some(p));
+        let handle = app.handle();
+        app.handle().update(move |s, _| {
+            // Once running, on the UI thread: the screen size, and the pointer for Seat's eyes.
+            if let Some(d) = rune::displays().into_iter().find(|d| d.primary) {
+                let scale = d.scale.max(1.0) as f32;
+                *p.ui.live.screen.lock().unwrap_or_else(|e| e.into_inner()) = Some((d.size.0 as f32 / scale, d.size.1 as f32 / scale));
+            }
+            let ui = p.ui.clone();
+            match handle.observe_desktop_pointer(move |ev| ui.pointer_moved(ev.x, ev.y)) {
+                Ok(sub) => s.pointer_watch = Some(sub),
+                Err(e) => eprintln!("coseat: Seat can't follow the pointer: {e}"),
+            }
+            s.parts = Some(p);
+        });
 
-        // The panel's buttons.
+        // Seat's buttons.
         let (tx, rx) = mpsc::channel::<Action>();
-        panel.update(move |s, _| s.actions = Some(tx));
-        let panel_parts = parts.clone();
+        seat.update(move |s, _| s.actions = Some(tx));
+        let seat_parts = parts.clone();
         std::thread::spawn(move || {
             for action in rx {
-                let p = &panel_parts;
+                let p = &seat_parts;
                 match action {
                     Action::Close => {
                         stop(p);
                         p.ears.send(EarsCmd::Cancel);
-                        p.ui.close_panel();
+                        p.ui.close_seat();
                     }
                     Action::Talk if p.ears.recording() => p.ears.send(EarsCmd::Stop),
                     Action::Talk => start_ask(p, true),
+                    Action::ToggleMode => p.ui.set_text_mode(!p.ui.text_mode()),
                 }
             }
         });
@@ -309,6 +337,7 @@ fn main() {
             .tooltip(format!("coseat ({agent}): {hint}"))
             .menu(vec![
                 rune::TrayItem::action("open", format!("Open coseat ({coseat_name})")),
+                rune::TrayItem::action("mode", "Switch answers: voice / text"),
                 rune::TrayItem::action("stop", "Stop talking"),
                 rune::TrayItem::Separator,
                 rune::TrayItem::action("quit", "Quit coseat"),
@@ -316,7 +345,8 @@ fn main() {
         match Tray::new(spec, move |event| {
             if let TrayEvent::Menu(id) = event {
                 match id.as_str() {
-                    "open" => tray_parts.ui.open_panel(),
+                    "open" => tray_parts.ui.open_seat(),
+                    "mode" => tray_parts.ui.set_text_mode(!tray_parts.ui.text_mode()),
                     "stop" => {
                         stop(&tray_parts);
                         tray_parts.ui.settle();

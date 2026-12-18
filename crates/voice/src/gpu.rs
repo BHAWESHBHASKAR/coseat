@@ -43,9 +43,27 @@ impl Engine {
     }
 
     pub fn synthesize(&mut self, text: &str) -> Result<Vec<f32>> {
+        let mut all = Vec::new();
+        self.stream(text, &mut |chunk| {
+            all.extend_from_slice(&chunk);
+            true
+        })?;
+        Ok(all)
+    }
+
+    /// Speak `text`, handing audio to `chunk` as soon as it exists. Return false from `chunk`
+    /// to stop early. The GPU engine streams within a sentence; the CPU one per sentence.
+    pub fn stream(&mut self, text: &str, chunk: &mut dyn FnMut(Vec<f32>) -> bool) -> Result<()> {
         match self {
-            Self::Gpu(h) => h.synthesize(text),
-            Self::Cpu(v) => v.synthesize(text),
+            Self::Gpu(h) => h.stream(text, chunk),
+            Self::Cpu(v) => {
+                for s in crate::sentences(text) {
+                    if !chunk(v.synthesize(&s)?) {
+                        break;
+                    }
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -94,25 +112,35 @@ impl Helper {
         Ok(Self { child, stdin, stdout })
     }
 
-    fn synthesize(&mut self, text: &str) -> Result<Vec<f32>> {
-        writeln!(self.stdin, "{{\"text\":{}}}", json_string(text))?;
+    fn stream(&mut self, text: &str, chunk: &mut dyn FnMut(Vec<f32>) -> bool) -> Result<()> {
+        let interval = std::env::var("COSEAT_STREAM_INTERVAL").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0);
+        writeln!(self.stdin, "{{\"text\":{},\"interval\":{interval}}}", json_string(text))?;
         self.stdin.flush()?;
-        let mut header = String::new();
-        if self.stdout.read_line(&mut header)? == 0 {
-            bail!("MLX helper exited");
+        // After a stop the rest of the reply is still read, so the pipe stays in step.
+        let mut wanted = true;
+        loop {
+            let mut header = String::new();
+            if self.stdout.read_line(&mut header)? == 0 {
+                bail!("MLX helper exited");
+            }
+            if header.contains("\"error\"") {
+                bail!("MLX helper: {}", header.trim());
+            }
+            if header.contains("\"done\"") {
+                return Ok(());
+            }
+            let n: usize = header
+                .split("\"samples\":")
+                .nth(1)
+                .and_then(|r| r.trim_start().split(|c: char| !c.is_ascii_digit()).next())
+                .and_then(|d| d.parse().ok())
+                .with_context(|| format!("bad helper header {header:?}"))?;
+            let mut buf = vec![0u8; n * 4];
+            self.stdout.read_exact(&mut buf)?;
+            if wanted {
+                wanted = chunk(buf.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect());
+            }
         }
-        if header.contains("\"error\"") {
-            bail!("MLX helper: {}", header.trim());
-        }
-        let n: usize = header
-            .split("\"samples\":")
-            .nth(1)
-            .and_then(|r| r.trim_start().split(|c: char| !c.is_ascii_digit()).next())
-            .and_then(|d| d.parse().ok())
-            .with_context(|| format!("bad helper header {header:?}"))?;
-        let mut buf = vec![0u8; n * 4];
-        self.stdout.read_exact(&mut buf)?;
-        Ok(buf.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect())
     }
 }
 

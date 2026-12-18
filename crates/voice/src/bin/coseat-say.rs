@@ -4,7 +4,7 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 use anyhow::Result;
-use coseat_voice::{Engine, SAMPLE_RATE, model_dir, sentences};
+use coseat_voice::{Engine, SAMPLE_RATE, model_dir};
 
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1).collect::<Vec<_>>();
@@ -46,14 +46,14 @@ fn main() -> Result<()> {
 
     let start = Instant::now();
     let mut audio_secs = 0.0;
-    for (i, s) in sentences(&text).iter().enumerate() {
-        let wav = voice.synthesize(s)?;
+    let mut first = true;
+    voice.stream(&text, &mut |wav| {
         audio_secs += wav.len() as f32 / SAMPLE_RATE as f32;
-        if i == 0 {
+        if std::mem::take(&mut first) {
             eprintln!("first audio after {:.2}s", start.elapsed().as_secs_f32());
         }
-        tx.send(wav)?;
-    }
+        tx.send(wav).is_ok()
+    })?;
     drop(tx);
     let gen_secs = start.elapsed().as_secs_f32();
     eprintln!("{audio_secs:.1}s of audio generated in {gen_secs:.1}s ({:.1}x real time)", audio_secs / gen_secs);

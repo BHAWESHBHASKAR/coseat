@@ -1,17 +1,23 @@
-//! The voice thread: loads the engine on first use, speaks sentence by sentence, unloads when idle.
+//! The voice thread: loads the engine on first use, streams speech as it's made (the first sound
+//! comes about half a second after a sentence arrives), and unloads when idle. While audio plays
+//! it reports the loudness, which moves Seat's mouth.
 
 use std::num::NonZero;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use coseat_voice::{Engine, SAMPLE_RATE, model_dir, open_output, sentences};
+use coseat_voice::{Engine, SAMPLE_RATE, model_dir, open_output};
+use rodio::Source;
 
+use crate::seat::Live;
 use crate::ui::Ui;
 
 /// Drop the model after this long without speaking, so an idle coseat holds no model memory.
 const UNLOAD_AFTER: Duration = Duration::from_secs(5 * 60);
 const THREADS: usize = 4;
+/// How often to check on playing audio.
+const TICK: Duration = Duration::from_millis(30);
 
 pub enum VoiceCmd {
     /// Load the model now, while the user is still talking.
@@ -34,13 +40,65 @@ pub fn say(voice: &Sender<VoiceCmd>, ui: &Ui, epoch: u64, text: String) {
     }
 }
 
+/// Audio on its way to the speaker, measuring its loudness for Seat's mouth.
+struct Meter {
+    samples: std::vec::IntoIter<f32>,
+    live: Live,
+    sum: f32,
+    n: u32,
+}
+
+/// 20 ms windows.
+const WINDOW: u32 = SAMPLE_RATE / 50;
+
+impl Iterator for Meter {
+    type Item = f32;
+
+    fn next(&mut self) -> Option<f32> {
+        let s = self.samples.next();
+        match s {
+            Some(v) => {
+                self.sum += v * v;
+                self.n += 1;
+                if self.n == WINDOW {
+                    let rms = (self.sum / WINDOW as f32).sqrt();
+                    self.live.set_mouth((rms * 6.0).clamp(0.0, 1.0).powf(0.7));
+                    self.sum = 0.0;
+                    self.n = 0;
+                }
+            }
+            None => self.live.set_mouth(0.0),
+        }
+        s
+    }
+}
+
+impl Source for Meter {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+
+    fn channels(&self) -> rodio::ChannelCount {
+        NonZero::new(1).expect("mono")
+    }
+
+    fn sample_rate(&self) -> rodio::SampleRate {
+        NonZero::new(SAMPLE_RATE).expect("rate")
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
 fn load(engine: &mut Option<Engine>, ui: &Ui) -> bool {
     if engine.is_some() {
         return true;
     }
+    let t = Instant::now();
     match Engine::start(&model_dir(), THREADS) {
         Ok(e) => {
-            eprintln!("coseat: {:?} voice ready", e.kind());
+            eprintln!("coseat: {:?} voice ready in {:.1}s", e.kind(), t.elapsed().as_secs_f32());
             *engine = Some(e);
             true
         }
@@ -61,55 +119,65 @@ fn run(rx: &Receiver<VoiceCmd>, ui: &Ui) {
         }
     };
     let player = rodio::Player::connect_new(out.mixer());
+    let mut playing_epoch = 0;
+    let mut last_spoke = Instant::now();
     loop {
-        let (epoch, text) = match rx.recv_timeout(UNLOAD_AFTER) {
+        // While audio plays, wake often to notice it ending or being stopped.
+        let wait = if player.empty() { UNLOAD_AFTER } else { TICK };
+        match rx.recv_timeout(wait) {
             Ok(VoiceCmd::Warm) => {
                 load(&mut engine, ui);
-                continue;
             }
-            Ok(VoiceCmd::Say { epoch, text }) => (epoch, text),
-            Err(RecvTimeoutError::Timeout) => {
-                if engine.take().is_some() {
-                    eprintln!("coseat: voice unloaded after idle");
+            Ok(VoiceCmd::Say { epoch, text }) => {
+                if epoch == ui.epoch() && load(&mut engine, ui) {
+                    playing_epoch = epoch;
+                    speak(engine.as_mut().expect("engine loaded"), &player, ui, epoch, &text);
+                    last_spoke = Instant::now();
                 }
-                continue;
-            }
-            Err(RecvTimeoutError::Disconnected) => return,
-        };
-        if epoch == ui.epoch() && load(&mut engine, ui) {
-            speak(engine.as_mut().expect("engine loaded"), &player, ui, epoch, &text);
-        }
-        ui.pending_speech.fetch_sub(1, Ordering::SeqCst);
-        ui.audible.store(false, Ordering::SeqCst);
-        ui.settle();
-    }
-}
-
-fn speak(eng: &mut Engine, player: &rodio::Player, ui: &Ui, epoch: u64, text: &str) {
-    for s in sentences(text) {
-        if epoch != ui.epoch() {
-            break;
-        }
-        match eng.synthesize(&s) {
-            Ok(wav) if epoch == ui.epoch() => {
-                player.append(rodio::buffer::SamplesBuffer::new(
-                    NonZero::new(1).expect("mono"),
-                    NonZero::new(SAMPLE_RATE).expect("rate"),
-                    wav,
-                ));
-                if !ui.audible.swap(true, Ordering::SeqCst) {
+                ui.pending_speech.fetch_sub(1, Ordering::SeqCst);
+                if player.empty() && !ui.audible.load(Ordering::SeqCst) {
                     ui.settle();
                 }
             }
-            Ok(_) => break,
-            Err(e) => eprintln!("coseat: could not speak {s:?}: {e:#}"),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+        if !player.empty() && playing_epoch != ui.epoch() {
+            player.clear();
+        }
+        if player.empty() {
+            ui.live.set_mouth(0.0);
+            if ui.audible.swap(false, Ordering::SeqCst) {
+                ui.settle();
+            }
+            if engine.is_some() && last_spoke.elapsed() >= UNLOAD_AFTER {
+                engine = None;
+                eprintln!("coseat: voice unloaded after idle");
+            }
         }
     }
-    while !player.empty() {
+}
+
+/// Queue `text` for playback as it's synthesized; returns once it's all queued, so the next
+/// sentence can be made while this one plays.
+fn speak(eng: &mut Engine, player: &rodio::Player, ui: &Ui, epoch: u64, text: &str) {
+    let started = Instant::now();
+    let mut first = true;
+    let res = eng.stream(text, &mut |chunk| {
         if epoch != ui.epoch() {
             player.clear();
-            break;
+            return false;
         }
-        std::thread::sleep(Duration::from_millis(40));
+        if std::mem::take(&mut first) {
+            eprintln!("coseat: speaking after {:.2}s: {text:?}", started.elapsed().as_secs_f32());
+        }
+        player.append(Meter { samples: chunk.into_iter(), live: ui.live.clone(), sum: 0.0, n: 0 });
+        if !ui.audible.swap(true, Ordering::SeqCst) {
+            ui.settle();
+        }
+        true
+    });
+    if let Err(e) = res {
+        eprintln!("coseat: could not speak {text:?}: {e:#}");
     }
 }

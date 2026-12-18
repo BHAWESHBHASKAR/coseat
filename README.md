@@ -55,27 +55,31 @@ Screen Recording, Accessibility and Input Monitoring permission. On Linux, use a
 /plugin install coseat@coseat
 ```
 
-**Any other MCP client:** clone the repo, then register `server.py`.
+**Any other MCP client:** install the `coseat` command once, then add it to each client.
 
 ```bash
-git clone https://github.com/BHAWESHBHASKAR/coseat && cd coseat
+uv tool install git+https://github.com/BHAWESHBHASKAR/coseat
 ```
 
 ```bash
-codex mcp add coseat -- uv run --script "$PWD/server.py"
+codex mcp add coseat -- coseat
 ```
 
 ```bash
-agy mcp add coseat -- uv run --script "$PWD/server.py"
+agy mcp add coseat -- coseat
 ```
 
 ```bash
-gemini mcp add -s user coseat uv run --script "$PWD/server.py"
+gemini mcp add -s user coseat coseat
 ```
 
 ```bash
-claude mcp add coseat -- uv run --script "$PWD/server.py"
+claude mcp add coseat -- coseat
 ```
+
+Any other client: a stdio server whose command is `coseat`, no arguments. If the client can't find it,
+give the full path (`which coseat`, usually `~/.local/bin/coseat`). Update with
+`uv tool upgrade coseat`. Working from a clone instead: `uv run --script /path/to/coseat/server.py`.
 
 **Skill for other agents:** copy `skills/shared-desktop` into the agent's skills folder.
 - Codex and Antigravity read `.agents/skills/` in a project, or `~/.agents/skills/` for every project.
@@ -94,6 +98,7 @@ Notes:
 |---|---|
 | macOS, fresh clone, `uv run --script server.py` | 15 tools, `status` and `screenshot` work |
 | macOS, built wheel in a clean venv, `coseat` command | same |
+| macOS, `uv tool install`, then `coseat` in Claude Code, Codex and Antigravity (2026-12-18) | all three agents called `status` and got `backend: macos` |
 | Claude Code plugin from the marketplace | installs; server "✔ Connected"; skill listed |
 | Claude Code `claude mcp add` | "✔ Connected" |
 | Codex `exec` with the server | agent called `status` and got the result |

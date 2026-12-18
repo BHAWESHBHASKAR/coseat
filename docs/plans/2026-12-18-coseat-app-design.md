@@ -22,7 +22,7 @@ open alternative to OpenAI Skydive, built where Skydive is weak:
 - **First focus:** teaching ("show me how"), not doing tasks for you.
 - **Language:** English first.
 - **Voice:** Chatterbox Turbo, 4-bit ONNX (`ResembleAI/chatterbox-turbo-ONNX`, q4, 0.72 GB,
-  Apache-2.0). Chosen by listening against Kokoro, Pocket TTS, Soprano, MOSS Nano and Kitten.
+  MIT). Chosen by listening against Kokoro, Pocket TTS, Soprano, MOSS Nano and Kitten.
   CPU only: 1.5x real time on 4 cores, 2.1 GB RAM (M4).
 - **Ears:** Hex's local API when Hex runs; else built-in Parakeet.
 - **Framework:** Rune (`anomalyco/rune`, MIT, Rust, GPU-native), the framework Hex uses.
@@ -78,6 +78,16 @@ computed once at install and cached, so the speech encoder is not loaded at run 
   under a threshold.
 - App: Rune's headless mode renders the pill and settings to PNG for checks.
 - End to end: a scripted "how do I…" question against a fixture app.
+
+## Status (2026-12-19)
+
+Built and checked end to end: shell, voice (Apple GPU through MLX, CPU ONNX fallback), ears
+(Hex's local Parakeet through `hex transcribe`), brain (Claude Code as one long session over
+stdin, or Codex per question with `exec resume`), `coseat-teach` (point_at, clear, remember,
+forget, memories) relayed over an owner-only Unix socket, the pointer overlay, and SQLite
+memory (`coseat memory`). The agent may only look and point: built-in tools off, coseat's
+input tools not allowed. Not yet: built-in Parakeet when Hex is missing, Esc to stop, a
+settings window, Windows and Linux.
 
 ## Build order
 

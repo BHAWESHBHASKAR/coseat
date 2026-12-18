@@ -9,10 +9,13 @@ pub enum Status {
     Listening,
     Thinking,
     Speaking,
+    Error,
 }
 
 pub struct Pill {
     pub status: Status,
+    /// What went wrong, shown with `Status::Error`.
+    pub note: String,
 }
 
 fn view(p: &Pill, _: &mut Cx<Pill>) -> El {
@@ -20,6 +23,7 @@ fn view(p: &Pill, _: &mut Cx<Pill>) -> El {
         Status::Listening => ("Listening", rune::oklch(0.68, 0.19, 25.0)),
         Status::Thinking => ("Thinking", rune::oklch(0.8, 0.14, 80.0)),
         Status::Speaking => ("Speaking", rune::oklch(0.75, 0.15, 150.0)),
+        Status::Error => (p.note.as_str(), rune::oklch(0.65, 0.2, 30.0)),
         Status::Idle => ("", rune::oklch(0.5, 0.0, 0.0)),
     };
     row().key("pill-area").w_full().h_full().center().child(
@@ -36,21 +40,24 @@ fn view(p: &Pill, _: &mut Cx<Pill>) -> El {
             .border(1.0, rune::oklch(0.32, 0.0, 0.0))
             .child(el().key("dot").size(8.0, 8.0).radius(4.0).fill(dot))
             .child(text("coseat").key("name").font(type_::LABEL).color(rune::oklch(0.7, 0.0, 0.0)))
-            .child(text(label).key("status").font(type_::LABEL).color(rune::oklch(0.94, 0.0, 0.0))),
+            .child(text(label.to_string()).key("status").font(type_::LABEL).color(rune::oklch(0.94, 0.0, 0.0))),
     )
 }
 
 /// One pill at the top centre of the screen; hidden until there is something to show.
 pub fn install<S: 'static>(app: &mut App<S>) -> OverlayHandle<Pill> {
-    // `COSEAT_PILL=listening|thinking|speaking` sets the starting state, for headless snapshots.
+    // `COSEAT_PILL=listening|thinking|speaking|error` sets the starting state, for headless snapshots.
     let status = match std::env::var("COSEAT_PILL").as_deref() {
         Ok("listening") => Status::Listening,
         Ok("thinking") => Status::Thinking,
         Ok("speaking") => Status::Speaking,
+        Ok("error") => Status::Error,
         _ => Status::Idle,
     };
-    let pill = app.overlay(OverlaySpec::new("pill", (240.0, 44.0), view).margin(12.0), Pill { status });
+    let note = if status == Status::Error { "Speech needs the Hex app".to_string() } else { String::new() };
+    let pill = app.overlay(OverlaySpec::new("pill", (520.0, 44.0), view).margin(12.0), Pill { status, note });
     pill.set_edge(ScreenEdge::Top);
+    pill.set_exclude_from_capture(true);
     if status == Status::Idle {
         pill.hide();
     }

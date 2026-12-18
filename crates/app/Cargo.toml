@@ -15,3 +15,6 @@ coseat-voice = { path = "../voice" }
 rodio = { version = "0.23", default-features = false, features = ["playback"] }
 # Pre-release framework: pin a dev revision (Rune's README, "Depending on Rune").
 rune = { git = "https://github.com/anomalyco/rune", rev = "50e8e7d0ee5462609437285ea735d1f2fc651c1b" }
+hound = "3"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = "1"

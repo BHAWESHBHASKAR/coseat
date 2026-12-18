@@ -66,7 +66,7 @@ pub(crate) struct Parts {
 #[derive(Default)]
 pub(crate) struct Coseat {
     pub parts: Option<Parts>,
-    handle: Option<AppHandle<Coseat>>,
+    pub handle: Option<AppHandle<Coseat>>,
     /// The ⌥⌥ registration while dictation is on.
     pub dictate_id: Option<ShortcutId>,
     dictate_key: Option<ShortcutModifier>,
@@ -486,6 +486,9 @@ fn main() {
     }
 
     app.run();
+    // Only the instance that serves the socket removes it; snapshots and `ctl` leave it alone.
+    if tray_keep.is_some() || !headless {
+        let _ = std::fs::remove_file(paths::socket_path());
+    }
     drop(tray_keep);
-    let _ = std::fs::remove_file(paths::socket_path());
 }

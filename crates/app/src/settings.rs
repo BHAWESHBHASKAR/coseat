@@ -117,20 +117,27 @@ pub fn refresh(s: &mut Coseat) {
             _ => "",
         },
         facts: p.memory.list().unwrap_or_default(),
-        checks: {
+        checks: Vec::new(),
+        note: String::new(),
+    };
+    // Off the UI thread: a file check can wait on a macOS permission prompt.
+    let (keys_ok, dictating) = (s.shortcut_errors.is_empty(), s.dictate_id.is_some());
+    let Some(handle) = s.handle.clone() else { return };
+    std::thread::spawn(move || {
+        let c = {
             let mut c = checks();
             c.insert(
                 0,
                 Check {
                     key: "check-keys",
                     label: "Shortcuts",
-                    ok: Some(s.shortcut_errors.is_empty()),
-                    detail: if s.shortcut_errors.is_empty() { "⌘⌘, ⌥⌥ and ⌃⌥Space are ready".into() } else { "Allow coseat in Input Monitoring, then quit and reopen it".into() },
-                    fix: (!s.shortcut_errors.is_empty()).then_some(Fix::Open("Open settings", INPUT_PANE)),
+                    ok: Some(keys_ok),
+                    detail: if keys_ok { "⌘⌘, ⌥⌥ and ⌃⌥Space are ready".into() } else { "Allow coseat in Input Monitoring, then quit and reopen it".into() },
+                    fix: (!keys_ok).then_some(Fix::Open("Open settings", INPUT_PANE)),
                 },
             );
             let hex_running = std::process::Command::new("pgrep").args(["-xq", "Hex"]).status().is_ok_and(|st| st.success());
-            if hex_running && s.dictate_id.is_some() {
+            if hex_running && dictating {
                 c.insert(
                     1,
                     Check {
@@ -143,9 +150,9 @@ pub fn refresh(s: &mut Coseat) {
                 );
             }
             c
-        },
-        note: String::new(),
-    };
+        };
+        handle.update(move |s, _| s.panel.checks = c);
+    });
 }
 
 /// Sample contents for headless snapshots (`COSEAT_SETTINGS_DEMO=1`).

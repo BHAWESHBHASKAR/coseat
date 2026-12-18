@@ -34,6 +34,8 @@ pub struct Ui {
     pub pending_speech: Arc<AtomicUsize>,
     pub audible: Arc<AtomicBool>,
     listening: Arc<AtomicBool>,
+    /// The pointer ring is on screen.
+    pointing: Arc<AtomicBool>,
     errors: Arc<AtomicU64>,
     /// Bumped whenever the caption changes, so an old hide timer leaves a newer caption alone.
     caption_id: Arc<AtomicU64>,
@@ -79,6 +81,7 @@ impl Ui {
             pending_speech: Arc::default(),
             audible: Arc::default(),
             listening: Arc::default(),
+            pointing: Arc::default(),
             errors: Arc::default(),
             caption_id: Arc::default(),
             caption_len: Arc::default(),
@@ -104,7 +107,7 @@ impl Ui {
         self.last_active.lock().unwrap_or_else(|e| e.into_inner()).elapsed()
     }
 
-    fn busy(&self) -> bool {
+    pub fn busy(&self) -> bool {
         self.listening.load(Ordering::SeqCst)
             || self.thinking.load(Ordering::SeqCst)
             || self.audible.load(Ordering::SeqCst)
@@ -319,11 +322,17 @@ impl Ui {
 
     pub fn point(&self, x: f32, y: f32, w: f32, h: f32, label: String) {
         *self.live.look_at.lock().unwrap_or_else(|e| e.into_inner()) = Some(((x + w / 2.0, y + h / 2.0), Instant::now() + Duration::from_secs(5)));
+        self.pointing.store(true, Ordering::SeqCst);
         pointer::show(&self.pointer, x, y, w, h, label);
+    }
+
+    pub fn pointing(&self) -> bool {
+        self.pointing.load(Ordering::SeqCst)
     }
 
     pub fn clear_pointer(&self) {
         *self.live.look_at.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        self.pointing.store(false, Ordering::SeqCst);
         self.pointer.hide();
     }
 

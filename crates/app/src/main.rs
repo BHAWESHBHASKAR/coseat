@@ -6,7 +6,11 @@
 //!   for hands-free. It looks at your screen, circles where to go, and talks you through it.
 //!   Double-tap again to stop it. Click Seat to talk; hover it to switch voice or text answers.
 //! - **⌃⌥Space:** hold to ask without bringing up Seat.
+//! - **Esc:** while coseat listens, thinks, talks or points, stops it. Only then: the rest of
+//!   the time Esc belongs to your apps.
 //!
+//! Settings… in the menu bar picks the agent, voice or text, opening at login and the dictation
+//! shortcut, checks what coseat needs, and lists what it remembers.
 //! Answers are spoken, or in text mode shown in the middle of the screen.
 //!
 //! Commands on stdin drive it without a microphone: `ask <question>`, `say <text>`,
@@ -24,7 +28,9 @@ mod memory;
 mod paths;
 mod pill;
 mod pointer;
+mod prefs;
 mod seat;
+mod settings;
 mod teach;
 mod typer;
 mod ui;
@@ -35,7 +41,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};
 use std::time::{Duration, Instant};
 
-use rune::{App, AppSpec, Cx, El, GlobalShortcutEvent, ShortcutModifier, ShortcutPhase, Tray, TrayEvent, TraySpec, Tx, col, text};
+use rune::{App, AppHandle, AppSpec, GlobalShortcutEvent, Shortcut, ShortcutId, ShortcutModifier, ShortcutPhase, Tray, TrayEvent, TraySpec, Tx};
 
 use crate::brain::Brain;
 use crate::ears::{Ears, EarsCmd, Purpose};
@@ -48,16 +54,23 @@ use crate::voice::VoiceCmd;
 const TAP: Duration = Duration::from_millis(450);
 
 #[derive(Clone)]
-struct Parts {
-    ui: Ui,
+pub(crate) struct Parts {
+    pub ui: Ui,
     ears: Ears,
     voice: Sender<VoiceCmd>,
-    brain: Brain,
+    pub brain: Brain,
+    pub memory: Arc<Memory>,
 }
 
 #[derive(Default)]
-struct Coseat {
-    parts: Option<Parts>,
+pub(crate) struct Coseat {
+    pub parts: Option<Parts>,
+    handle: Option<AppHandle<Coseat>>,
+    /// The ⌥⌥ registration while dictation is on.
+    pub dictate_id: Option<ShortcutId>,
+    dictate_key: Option<ShortcutModifier>,
+    /// The settings window's contents.
+    pub panel: settings::Panel,
     /// Keeps Seat's eyes on the pointer.
     pointer_watch: Option<rune::DesktopPointerSubscription>,
     /// When the current hold began, per shortcut.
@@ -65,9 +78,59 @@ struct Coseat {
     ask_down: Option<Instant>,
 }
 
-fn view(_: &Coseat, cx: &mut Cx<Coseat>) -> El {
-    let t = rune::tok::theme(cx.system_dark());
-    col().w_full().h_full().center().fill(t.bg).child(text("coseat").font(rune::tok::type_::TITLE).color(t.text))
+fn initial() -> Coseat {
+    let mut s = Coseat::default();
+    if std::env::var_os("COSEAT_SETTINGS_DEMO").is_some() {
+        s.panel = settings::demo();
+    }
+    s
+}
+
+/// Turn the ⌥⌥ dictation shortcut on or off, and keep the choice.
+pub(crate) fn set_dictation(s: &mut Coseat, on: bool) {
+    let (Some(handle), Some(key)) = (s.handle.clone(), s.dictate_key) else { return };
+    if on && s.dictate_id.is_none() {
+        match handle.register_double_press_hold(key, on_dictate) {
+            Ok(id) => s.dictate_id = Some(id),
+            Err(e) => eprintln!("coseat: dictation shortcut unavailable: {e}"),
+        }
+    } else if !on && let Some(id) = s.dictate_id.take() {
+        let _ = handle.unregister_shortcut(id);
+    }
+    crate::prefs::set_dictation(on);
+}
+
+/// Hold Esc only while there is something to stop, so it keeps working in every app otherwise.
+fn watch_escape(handle: AppHandle<Coseat>, ui: Ui) {
+    let esc: Shortcut = match "escape".parse() {
+        Ok(k) => k,
+        Err(e) => return eprintln!("coseat: Esc unavailable: {e}"),
+    };
+    std::thread::Builder::new()
+        .name("coseat-esc".into())
+        .spawn(move || {
+            let mut id: Option<ShortcutId> = None;
+            loop {
+                std::thread::sleep(Duration::from_millis(120));
+                let busy = ui.busy() || ui.pointing();
+                if busy && id.is_none() {
+                    id = handle
+                        .register_shortcut(esc.clone(), |s: &mut Coseat, _: &mut Tx| {
+                            if let Some(p) = &s.parts {
+                                eprintln!("coseat: stopped with Esc");
+                                stop(p);
+                                p.ears.send(EarsCmd::Cancel);
+                                p.ui.settle();
+                            }
+                        })
+                        .map_err(|e| eprintln!("coseat: Esc unavailable: {e}"))
+                        .ok();
+                } else if !busy && let Some(i) = id.take() {
+                    let _ = handle.unregister_shortcut(i);
+                }
+            }
+        })
+        .expect("esc thread");
 }
 
 /// Stop speech, pointing and the answer in progress; start a new turn.
@@ -254,11 +317,11 @@ fn main() {
     let (dictate_key, dictate_name) = modifier("COSEAT_DICTATE_KEY", ShortcutModifier::Alt);
     let (coseat_key, coseat_name) = modifier("COSEAT_KEY", ShortcutModifier::Super);
     let hint = format!("Hold {coseat_name} to talk · {dictate_name} to dictate");
-    let mut app = App::new(AppSpec::<Coseat>::new("coseat", (360.0, 240.0), Coseat::default, view))
+    let mut app = App::new(AppSpec::<Coseat>::new("coseat", (560.0, 760.0), initial, settings::view))
         .keep_running()
         .windowless()
         .accessory()
-        .global_double_press_hold(dictate_key, on_dictate)
+        .allow_unmodified_shortcuts()
         .global_double_press_hold(coseat_key, on_coseat)
         .global_shortcut_hold("ctrl+alt+space", on_quick_ask);
     let pill = pill::install(&mut app);
@@ -282,7 +345,7 @@ fn main() {
             std::process::exit(1);
         }
         let voice = voice::spawn(ui.clone());
-        let brain = Brain::new(ui.clone(), voice.clone(), memory);
+        let brain = Brain::new(ui.clone(), voice.clone(), memory.clone());
         let (heard_brain, heard_ui) = (brain.clone(), ui.clone());
         let ears = ears::spawn(ui.clone(), move |purpose, text| match purpose {
             Purpose::Ask => heard_brain.ask(text),
@@ -292,7 +355,7 @@ fn main() {
                 }
             }
         });
-        let parts = Parts { ui, ears, voice, brain };
+        let parts = Parts { ui, ears, voice, brain, memory };
         let agent = parts.brain.agent_name();
 
         let p = parts.clone();
@@ -309,7 +372,13 @@ fn main() {
                 Err(e) => eprintln!("coseat: Seat can't follow the pointer: {e}"),
             }
             s.parts = Some(p);
+            s.handle = Some(handle.clone());
+            s.dictate_key = Some(dictate_key);
+            if crate::prefs::dictation() {
+                set_dictation(s, true);
+            }
         });
+        watch_escape(app.handle(), parts.ui.clone());
 
         // Seat's buttons.
         let (tx, rx) = mpsc::channel::<Action>();
@@ -332,12 +401,14 @@ fn main() {
         });
 
         let quit = app.handle();
+        let window = app.handle();
         let tray_parts = parts.clone();
         let spec = TraySpec::new("com.coseat.app", "coseat", pill::tray_icon())
             .tooltip(format!("coseat ({agent}): {hint}"))
             .menu(vec![
                 rune::TrayItem::action("open", format!("Open coseat ({coseat_name})")),
                 rune::TrayItem::action("mode", "Switch answers: voice / text"),
+                rune::TrayItem::action("settings", "Settings…"),
                 rune::TrayItem::action("stop", "Stop talking"),
                 rune::TrayItem::Separator,
                 rune::TrayItem::action("quit", "Quit coseat"),
@@ -350,6 +421,11 @@ fn main() {
                     "stop" => {
                         stop(&tray_parts);
                         tray_parts.ui.settle();
+                    }
+                    "settings" => {
+                        window.update(|s, _| settings::refresh(s));
+                        window.open();
+                        window.focus();
                     }
                     "quit" => quit.quit(),
                     _ => {}

@@ -1,4 +1,4 @@
-//! The pointer: an orange ring around the element to use, with a short label. Click-through,
+//! The pointer: a lavender ring around the element to use, with a short label. Click-through,
 //! never focused, hidden from screenshots.
 
 use rune::tok::type_;

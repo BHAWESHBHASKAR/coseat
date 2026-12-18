@@ -32,9 +32,19 @@ const QUANT: &str = "q4";
 pub fn model_dir() -> PathBuf {
     let base = std::env::var_os("COSEAT_MODELS")
         .map(PathBuf::from)
+        .or_else(prefs_models)
         .or_else(|| dirs_cache().map(|d| d.join("coseat").join("models")))
         .unwrap_or_else(|| PathBuf::from(".coseat-models"));
     base.join("chatterbox-turbo-q4")
+}
+
+/// The folder the coseat app's preferences name, for an app started from Finder.
+fn prefs_models() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    let prefs = if cfg!(target_os = "macos") { home.join("Library/Application Support/coseat/prefs.json") } else { home.join(".local/share/coseat/prefs.json") };
+    let v: serde_json::Value = serde_json::from_slice(&fs::read(prefs).ok()?).ok()?;
+    let dir = PathBuf::from(v["models"].as_str()?);
+    dir.is_dir().then_some(dir)
 }
 
 fn dirs_cache() -> Option<PathBuf> {

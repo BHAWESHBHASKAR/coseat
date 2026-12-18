@@ -274,6 +274,7 @@ dependencies = [
  "hound",
  "ort",
  "rodio",
+ "serde_json",
  "tokenizers",
  "ureq",
 ]

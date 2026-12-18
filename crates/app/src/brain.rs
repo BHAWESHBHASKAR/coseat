@@ -1,8 +1,11 @@
-//! The brain: the user's own agent (Claude Code, else Codex), given coseat's eyes and teach tools.
+//! The brain: the user's own agent (Claude Code, Codex or Antigravity), given coseat's eyes and
+//! teach tools.
 //!
-//! Claude Code runs as one long session fed over stdin, started when the hotkey goes down so
-//! it's warm by the time the question is transcribed. Codex runs once per question, resuming
-//! its thread. Claude's words stream in token by token and each sentence goes to the voice (or
+//! Claude Code and Antigravity run as one long session fed over stdin, started when the hotkey
+//! goes down so they're warm by the time the question is transcribed. Codex runs once per
+//! question, resuming its thread. Antigravity can't be handed MCP servers for one session, so it
+//! points and remembers with tags in its reply (`[point x,y,w,h label]`, `[remember: fact]`),
+//! which coseat acts on and leaves out of what it says. Claude's words stream in token by token and each sentence goes to the voice (or
 //! the caption) the moment it ends, so speech starts while the rest is still being written.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -35,6 +38,16 @@ How to teach:
 - If a question is not about the screen, just answer it briefly.
 Memory: messages may begin with what you remember about the user. Use it naturally. When you learn something lasting (their name, skill level, apps they use, goals, how they like to learn), call remember. Never store passwords, keys or private data.";
 
+/// Added for Antigravity, which has no teach tools.
+const TAGS: &str = "
+You have no point_at, clear or remember tools. Instead write these tags in your reply; they are acted on and never read aloud:
+- [point x,y,w,h label] circles the element whose frame from coseat see is @x,y,w,h, with a 2 to 4 word label. Example: [point 812,40,64,22 Click Share]
+- [clear] removes the circle.
+- [remember: fact] saves a lasting fact about the user.";
+
+/// What Antigravity may use: coseat's eyes only.
+const AGY_SETTINGS: &str = r#"{"permissions":{"allow":["mcp(coseat/see)","mcp(coseat/screenshot)","mcp(coseat/zoom)","mcp(coseat/get_context)"],"deny":["command(*)","write_file(*)","mcp(coseat/click)","mcp(coseat/type_text)","mcp(coseat/key)","mcp(coseat/act)","mcp(coseat/drag)","mcp(coseat/scroll)","mcp(coseat/move_mouse)","mcp(coseat/open_app)"]}}"#;
+
 const CLAUDE_TOOLS: &[&str] = &[
     "mcp__coseat__see",
     "mcp__coseat__screenshot",
@@ -48,9 +61,52 @@ const CLAUDE_TOOLS: &[&str] = &[
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub enum Kind {
     Claude,
     Codex,
+    Antigravity,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 3] = [Kind::Claude, Kind::Codex, Kind::Antigravity];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Kind::Claude => "claude",
+            Kind::Codex => "codex",
+            Kind::Antigravity => "antigravity",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Claude => "Claude Code",
+            Kind::Codex => "Codex",
+            Kind::Antigravity => "Antigravity",
+        }
+    }
+
+    fn program(self) -> &'static str {
+        match self {
+            Kind::Claude => "claude",
+            Kind::Codex => "codex",
+            Kind::Antigravity => "agy",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|k| k.id() == id)
+    }
+
+    /// Whether this agent's command is installed.
+    pub fn installed(self) -> bool {
+        crate::paths::find(self.program()).is_some()
+    }
+
+    /// Long-lived over stdin, rather than once per question.
+    fn streams(self) -> bool {
+        self != Kind::Codex
+    }
 }
 
 struct Proc {
@@ -80,13 +136,13 @@ pub struct Brain {
     memory: Arc<Memory>,
 }
 
+/// The agent asked for (`COSEAT_AGENT`, else the saved choice), else the first one installed.
 fn pick_agent() -> Option<(Kind, PathBuf)> {
-    let claude = || crate::paths::find("claude").map(|p| (Kind::Claude, p));
-    let codex = || crate::paths::find("codex").map(|p| (Kind::Codex, p));
-    match std::env::var("COSEAT_AGENT").as_deref() {
-        Ok("codex") => codex(),
-        Ok("claude") => claude(),
-        _ => claude().or_else(codex),
+    let find = |k: Kind| crate::paths::find(k.program()).map(|p| (k, p));
+    let wanted = std::env::var("COSEAT_AGENT").ok().or_else(crate::prefs::agent).and_then(|id| Kind::from_id(&id));
+    match wanted {
+        Some(k) => find(k),
+        None => Kind::ALL.into_iter().find_map(find),
     }
 }
 
@@ -132,19 +188,34 @@ impl Brain {
     }
 
     pub fn agent_name(&self) -> &'static str {
-        match self.lock().agent {
-            Some((Kind::Claude, _)) => "Claude Code",
-            Some((Kind::Codex, _)) => "Codex",
-            None => "no agent",
-        }
+        self.agent().map_or("no agent", Kind::name)
+    }
+
+    pub fn agent(&self) -> Option<Kind> {
+        self.lock().agent.as_ref().map(|(k, _)| *k)
+    }
+
+    /// Answer with another agent from the next question on, and keep that choice.
+    pub fn set_agent(&self, kind: Kind) -> Result<()> {
+        let path = crate::paths::find(kind.program()).ok_or_else(|| anyhow!("{} is not installed", kind.name()))?;
+        crate::prefs::set_agent(kind.id());
+        let mut g = self.lock();
+        kill(&mut g);
+        g.outstanding = 0;
+        g.session = None;
+        g.agent = Some((kind, path));
+        self.ui.thinking.store(false, Ordering::SeqCst);
+        eprintln!("coseat: brain is now {}", kind.name());
+        Ok(())
     }
 
     /// Start the long-lived agent if there is one and it's not running.
     pub fn warm(&self) {
         let mut g = self.lock();
-        if matches!(g.agent, Some((Kind::Claude, _)))
+        let Some((kind, _)) = g.agent.clone() else { return };
+        if kind.streams()
             && g.proc.is_none()
-            && let Err(e) = self.spawn_claude(&mut g)
+            && let Err(e) = self.spawn_streaming(&mut g, kind)
         {
             drop(g);
             self.ui.error(format!("{e:#}"));
@@ -178,7 +249,7 @@ impl Brain {
         let mut g = self.lock();
         let Some((kind, _)) = g.agent.clone() else {
             drop(g);
-            self.ui.error("No agent found: install Claude Code or Codex");
+            self.ui.error("No agent found: install Claude Code, Codex or Antigravity");
             return;
         };
         if kind == Kind::Codex && g.proc.is_some() {
@@ -201,12 +272,12 @@ impl Brain {
         self.ui.thinking.store(true, Ordering::SeqCst);
         self.ui.settle();
         let sent = match kind {
-            Kind::Claude => self.send_claude(&mut g, &message).or_else(|e| {
+            Kind::Codex => self.run_codex(&mut g, &message),
+            _ => self.send_streaming(&mut g, kind, &message).or_else(|e| {
                 eprintln!("coseat: agent restart ({e:#})");
                 kill(&mut g);
-                self.send_claude(&mut g, &message)
+                self.send_streaming(&mut g, kind, &message)
             }),
-            Kind::Codex => self.run_codex(&mut g, &message),
         };
         if let Err(e) = sent {
             g.outstanding = g.outstanding.saturating_sub(1);
@@ -216,15 +287,41 @@ impl Brain {
         }
     }
 
-    fn send_claude(&self, g: &mut Inner, message: &str) -> Result<()> {
+    fn send_streaming(&self, g: &mut Inner, kind: Kind, message: &str) -> Result<()> {
+        // A fresh Antigravity conversation learns how to teach from its first message.
+        let fresh = g.proc.is_none() && g.session.is_none();
         if g.proc.is_none() {
-            self.spawn_claude(g)?;
+            self.spawn_streaming(g, kind)?;
         }
         let stdin = g.proc.as_mut().and_then(|p| p.stdin.as_mut()).ok_or_else(|| anyhow!("agent has no input"))?;
-        let msg = json!({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": message}]}});
+        let msg = match kind {
+            Kind::Antigravity => {
+                let text = if fresh { format!("{SYSTEM}\n{TAGS}\n\n{message}") } else { message.to_string() };
+                json!({"event": "user", "message": {"content": text}})
+            }
+            _ => json!({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": message}]}}),
+        };
         writeln!(stdin, "{msg}")?;
         stdin.flush()?;
         Ok(())
+    }
+
+    fn spawn_streaming(&self, g: &mut Inner, kind: Kind) -> Result<()> {
+        match kind {
+            Kind::Antigravity => self.spawn_agy(g),
+            _ => self.spawn_claude(g),
+        }
+    }
+
+    fn spawn_agy(&self, g: &mut Inner) -> Result<()> {
+        let Some((_, agy)) = g.agent.clone() else { return Err(anyhow!("no agent")) };
+        let mut cmd = Command::new(agy);
+        cmd.current_dir(Self::workdir()?)
+            .args(["--input-format", "stream-json", "--output-format", "stream-json", "--print=", "--settings", AGY_SETTINGS]);
+        if let Some(s) = &g.session {
+            cmd.args(["--conversation", s]);
+        }
+        self.start(g, cmd, Kind::Antigravity)
     }
 
     fn workdir() -> Result<PathBuf> {
@@ -282,7 +379,7 @@ impl Brain {
     fn start(&self, g: &mut Inner, mut cmd: Command, kind: Kind) -> Result<()> {
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
-        let stdin = if kind == Kind::Claude { Stdio::piped() } else { Stdio::null() };
+        let stdin = if kind.streams() { Stdio::piped() } else { Stdio::null() };
         let mut child = cmd.stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("starting the agent")?;
         g.next_id += 1;
         let id = g.next_id;
@@ -314,12 +411,34 @@ impl Brain {
 
     fn speak(&self, text: &str) {
         let turn = self.lock().turn;
-        let text = clean(text);
+        let (text, tags) = take_tags(text);
+        if turn == self.ui.epoch() {
+            for tag in tags {
+                self.act(tag);
+            }
+        }
+        let text = clean(&text);
         if turn == self.ui.epoch() && text.chars().any(char::is_alphanumeric) {
             eprintln!("coseat: says {text:?}");
             self.ui.reply(&text);
             if !self.ui.text_mode() {
                 voice::say(&self.voice, &self.ui, turn, text);
+            }
+        }
+    }
+
+    fn act(&self, tag: Tag) {
+        match tag {
+            Tag::Point { x, y, w, h, label } => {
+                self.doing("point_at", &json!({"label": label}));
+                self.ui.point(x, y, w, h, label);
+            }
+            Tag::Clear => self.ui.clear_pointer(),
+            Tag::Remember(fact) => {
+                self.doing("remember", &json!({"fact": fact}));
+                if let Err(e) = self.memory.add(&fact) {
+                    eprintln!("coseat: could not remember: {e:#}");
+                }
             }
         }
     }
@@ -408,6 +527,45 @@ impl Brain {
                     let failed = v["is_error"].as_bool().unwrap_or(false) && v["subtype"] != "error_during_execution";
                     self.done(failed.then(|| short(v["result"].as_str().unwrap_or("The agent failed"))));
                 }
+                (Kind::Antigravity, _) if v["event"] == "init" => {
+                    self.lock().session = v["conversation_id"].as_str().map(String::from);
+                }
+                (Kind::Antigravity, _) if v["event"] == "step_update" => {
+                    let step = &v["step_update"];
+                    match step["step_type"].as_str().unwrap_or("") {
+                        "agent_response" => {
+                            pending.push_str(step["text_delta"].as_str().unwrap_or(""));
+                            while let Some(end) = sentence_end(&pending) {
+                                let rest = pending.split_off(end);
+                                self.speak(&pending);
+                                pending = rest;
+                            }
+                            if step["state"] == "DONE" && !pending.trim().is_empty() {
+                                self.speak(&std::mem::take(&mut pending));
+                            }
+                        }
+                        "tool" if step["state"] == "ACTIVE" => {
+                            let info = &step["tool_info"];
+                            match info["name"].as_str() {
+                                Some("call_mcp_tool") => self.doing(info["parameters"]["ToolName"].as_str().unwrap_or(""), &info["parameters"]["Arguments"]),
+                                Some(other) => self.doing(other, &Value::Null),
+                                None => {}
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                (Kind::Antigravity, _) if v["event"] == "result" => {
+                    let r = &v["result"];
+                    if !pending.trim().is_empty() {
+                        self.speak(&std::mem::take(&mut pending));
+                    }
+                    if let Some(id) = r["conversation_id"].as_str() {
+                        self.lock().session = Some(id.to_string());
+                    }
+                    let failed = r["status"] != "SUCCESS";
+                    self.done(failed.then(|| short(r["error"].as_str().filter(|e| !e.is_empty()).unwrap_or("Antigravity failed"))));
+                }
                 (Kind::Codex, "thread.started") => {
                     self.lock().session = v["thread_id"].as_str().map(String::from);
                 }
@@ -461,18 +619,68 @@ fn kill(g: &mut Inner) {
 /// that's followed by more text.
 fn sentence_end(s: &str) -> Option<usize> {
     let mut chars = s.char_indices().peekable();
+    // Never inside a [tag].
+    let mut depth = 0usize;
     while let Some((i, c)) = chars.next() {
         let next = chars.peek().map(|&(_, n)| n);
-        let ends = match c {
-            '\n' => true,
-            '.' | '!' | '?' => next.is_some_and(char::is_whitespace),
-            _ => false,
-        };
+        match c {
+            '[' => depth += 1,
+            ']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        let ends = depth == 0
+            && match c {
+                '\n' => true,
+                '.' | '!' | '?' => next.is_some_and(char::is_whitespace),
+                _ => false,
+            };
         if ends && next.is_some() && s[..i].chars().any(char::is_alphanumeric) {
             return Some(i + c.len_utf8());
         }
     }
     None
+}
+
+#[derive(Debug, PartialEq)]
+enum Tag {
+    Point { x: f32, y: f32, w: f32, h: f32, label: String },
+    Clear,
+    Remember(String),
+}
+
+/// Pull `[point x,y,w,h label]`, `[clear]` and `[remember: fact]` out of a reply. Other bracketed
+/// words, such as the voice's `[chuckle]`, stay.
+fn take_tags(text: &str) -> (String, Vec<Tag>) {
+    let mut out = String::with_capacity(text.len());
+    let mut tags = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        let Some(close) = rest[open..].find(']').map(|c| open + c) else { break };
+        let inner = rest[open + 1..close].trim();
+        let lower = inner.to_ascii_lowercase();
+        let tag = if lower == "clear" {
+            Some(Tag::Clear)
+        } else if let Some(fact) = lower.strip_prefix("remember").map(|_| inner["remember".len()..].trim_start_matches([':', ' ']).trim()) {
+            (!fact.is_empty()).then(|| Tag::Remember(fact.to_string()))
+        } else if lower.starts_with("point ") {
+            let body = inner["point ".len()..].trim();
+            let (nums, label) = body.split_once(char::is_whitespace).unwrap_or((body, ""));
+            let n: Vec<f32> = nums.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            (n.len() == 4).then(|| Tag::Point { x: n[0], y: n[1], w: n[2], h: n[3], label: label.trim().chars().take(40).collect() })
+        } else {
+            None
+        };
+        match tag {
+            Some(t) => {
+                tags.push(t);
+                out.push_str(&rest[..open]);
+            }
+            None => out.push_str(&rest[..=close]),
+        }
+        rest = &rest[close + 1..];
+    }
+    out.push_str(rest);
+    (out, tags)
 }
 
 /// Markdown and code marks read badly aloud.
@@ -484,4 +692,26 @@ fn clean(text: &str) -> String {
 fn short(s: &str) -> String {
     let s = s.trim();
     if s.chars().count() > 90 { format!("{}…", s.chars().take(90).collect::<String>()) } else { s.to_string() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Tag, take_tags};
+
+    #[test]
+    fn tags_are_acted_on_and_not_spoken() {
+        let (text, tags) = take_tags("Click Share [point 812,40,64,22 Click Share] up top. [chuckle] [remember: likes short answers][clear]");
+        assert_eq!(text, "Click Share  up top. [chuckle] ");
+        assert_eq!(
+            tags,
+            vec![
+                Tag::Point { x: 812.0, y: 40.0, w: 64.0, h: 22.0, label: "Click Share".into() },
+                Tag::Remember("likes short answers".into()),
+                Tag::Clear,
+            ]
+        );
+        let (text, tags) = take_tags("A [point 1,2] broken tag and [unclosed");
+        assert_eq!(text, "A [point 1,2] broken tag and [unclosed");
+        assert!(tags.is_empty());
+    }
 }

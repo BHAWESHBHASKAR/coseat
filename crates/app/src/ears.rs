@@ -199,11 +199,25 @@ pub fn transcribe(samples: &[f32], rate: u32) -> Result<String> {
     let out = Command::new(hex).args(["transcribe", "--json"]).arg(&path).output();
     let _ = std::fs::remove_file(&path);
     let out = out.context("running hex")?;
-    if !out.status.success() {
-        return Err(anyhow!("Hex could not transcribe: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    hex_reply(&out.stdout, &out.stderr, out.status.success())
+}
+
+/// Hex answers in JSON on stdout even when it fails; hearing nothing is not an error.
+fn hex_reply(stdout: &[u8], stderr: &[u8], ok: bool) -> Result<String> {
+    let v: serde_json::Value = match serde_json::from_slice(stdout) {
+        Ok(v) => v,
+        Err(_) if ok => return Err(anyhow!("Hex gave a reply coseat could not read")),
+        Err(_) => {
+            let why = String::from_utf8_lossy(stderr);
+            let why = why.trim();
+            return Err(anyhow!("Hex could not transcribe{}", if why.is_empty() { String::new() } else { format!(": {why}") }));
+        }
+    };
+    match v["status"].as_str() {
+        Some("transcript") | None if ok => Ok(fix_name(v["text"].as_str().unwrap_or_default())),
+        _ if v["code"].as_str() == Some("no-speech") => Ok(String::new()),
+        _ => Err(anyhow!("Hex could not transcribe: {}", v["message"].as_str().unwrap_or("no reason given"))),
     }
-    let v: serde_json::Value = serde_json::from_slice(&out.stdout).context("reading Hex's reply")?;
-    Ok(fix_name(v["text"].as_str().unwrap_or_default()))
 }
 
 /// Speech models don't know the word "coseat".
@@ -213,4 +227,20 @@ fn fix_name(text: &str) -> String {
         t = t.replace(wrong, "coseat");
     }
     t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hex_reply;
+
+    #[test]
+    fn hex_replies() {
+        let ok = br#"{"version":6,"status":"transcript","text":"Open Kosit"}"#;
+        assert_eq!(hex_reply(ok, b"", true).unwrap(), "Open coseat");
+        let none = br#"{"version":6,"status":"error","code":"no-speech","message":"no speech"}"#;
+        assert_eq!(hex_reply(none, b"", false).unwrap(), "");
+        let bad = br#"{"version":6,"status":"error","code":"model-missing","message":"no model"}"#;
+        assert!(hex_reply(bad, b"", false).unwrap_err().to_string().contains("no model"));
+        assert!(hex_reply(b"", b"crashed", false).unwrap_err().to_string().contains("crashed"));
+    }
 }

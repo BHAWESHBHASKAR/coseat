@@ -129,6 +129,19 @@ pub fn refresh(s: &mut Coseat) {
                     fix: (!s.shortcut_errors.is_empty()).then_some(Fix::Open("Open settings", INPUT_PANE)),
                 },
             );
+            let hex_running = std::process::Command::new("pgrep").args(["-xq", "Hex"]).status().is_ok_and(|st| st.success());
+            if hex_running && s.dictate_id.is_some() {
+                c.insert(
+                    1,
+                    Check {
+                        key: "check-hex-keys",
+                        label: "Two dictation apps",
+                        ok: Some(false),
+                        detail: "Hex is running and may also listen to ⌥⌥: turn off Dictate above, or change Hex's shortcut".into(),
+                        fix: None,
+                    },
+                );
+            }
             c
         },
         note: String::new(),

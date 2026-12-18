@@ -134,7 +134,7 @@ fn system_say(ui: &Ui, epoch: u64, text: &str) {
             break;
         }
         tick += 1;
-        ui.live.set_mouth(if tick % 3 == 0 { 0.15 } else { 0.55 });
+        ui.live.set_mouth(if tick.is_multiple_of(3) { 0.15 } else { 0.55 });
         std::thread::sleep(Duration::from_millis(80));
     }
     let _ = child.wait();

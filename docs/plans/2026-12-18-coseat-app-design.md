@@ -81,13 +81,14 @@ computed once at install and cached, so the speech encoder is not loaded at run 
 
 ## Status (2026-12-19)
 
-Built and checked end to end: shell, voice (Apple GPU through MLX, CPU ONNX fallback), ears
-(Hex's local Parakeet through `hex transcribe`), brain (Claude Code as one long session over
-stdin, or Codex per question with `exec resume`), `coseat-teach` (point_at, clear, remember,
-forget, memories) relayed over an owner-only Unix socket, the pointer overlay, and SQLite
-memory (`coseat memory`). The agent may only look and point: built-in tools off, coseat's
-input tools not allowed. Not yet: built-in Parakeet when Hex is missing, Esc to stop, a
-settings window, Windows and Linux.
+Built and checked end to end on macOS: shell, voice (Apple GPU through MLX, CPU ONNX fallback,
+the system voice if both fail), ears (Hex's local Parakeet through `hex transcribe`), brain
+(Claude Code or Antigravity as one long session over stdin, Codex per question with
+`exec resume`), `coseat-teach` (point_at, clear, remember, forget, memories) relayed over an
+owner-only Unix socket, the pointer overlay, SQLite memory, Seat the mascot, text answers,
+Esc to stop, a settings window, `coseat ctl`, and a signed `coseat.app`
+(`scripts/macos/bundle.sh`). User guide: [docs/app.md](../app.md). The agent may only look and
+point. Not yet: built-in speech to text when Hex is missing, arrows and boxes, Windows and Linux.
 
 ## Build order
 

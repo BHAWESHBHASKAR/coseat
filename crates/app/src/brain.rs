@@ -474,7 +474,7 @@ impl Brain {
         self.ui.thinking.store(g.outstanding > 0, Ordering::SeqCst);
         drop(g);
         match error {
-            Some(e) if current => self.ui.error(e),
+            Some(e) if current => self.ui.error(explain(&e, self.agent())),
             _ => self.ui.settle(),
         }
     }
@@ -595,7 +595,8 @@ impl Brain {
                 self.ui.thinking.store(false, Ordering::SeqCst);
                 drop(g);
                 let why = tail.lines().last().unwrap_or("no message").to_string();
-                self.ui.error(format!("The agent stopped: {}", short(&why)));
+                let agent = self.agent();
+                self.ui.error(explain(&format!("The agent stopped: {}", short(&why)), agent));
             }
         }
     }
@@ -687,6 +688,16 @@ fn take_tags(text: &str) -> (String, Vec<Tag>) {
 fn clean(text: &str) -> String {
     let t: String = text.chars().filter(|c| !matches!(c, '*' | '#' | '`' | '_')).collect();
     t.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Turn an agent's sign-in failure into the one thing to do about it.
+fn explain(error: &str, agent: Option<Kind>) -> String {
+    let e = error.to_ascii_lowercase();
+    let signed_out = ["log in", "login", "logged out", "sign in", "authenticat", "api key", "unauthorized", "401"].iter().any(|w| e.contains(w));
+    match agent {
+        Some(k) if signed_out => format!("{} is signed out: run {} in Terminal and sign in", k.name(), k.program()),
+        _ => error.to_string(),
+    }
 }
 
 fn short(s: &str) -> String {

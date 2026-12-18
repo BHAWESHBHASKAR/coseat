@@ -101,6 +101,7 @@ fn run(rx: &Receiver<EarsCmd>, ui: &Ui, recording: &AtomicBool, heard: &dyn Fn(P
                 }
                 heard(purpose, text.trim().to_string());
             }
+            Ok(_) if purpose == Purpose::Ask => ui.error("I didn't catch that"),
             Ok(_) => ui.settle(),
             Err(e) => ui.error(format!("{e:#}")),
         }

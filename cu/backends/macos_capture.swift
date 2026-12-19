@@ -14,6 +14,32 @@ import ScreenCaptureKit
 
 var filters: [CGDirectDisplayID: SCContentFilter] = [:]
 
+/// A capture this slow is stuck; the server has long since given up on it.
+let captureTimeout: DispatchTimeInterval = .seconds(15)
+/// Normal use stays under ~100 MB; past this something inside ScreenCaptureKit is piling up.
+let footprintLimit: UInt64 = 1 << 30
+
+func footprint() -> UInt64 {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let result = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+            task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+        }
+    }
+    return result == KERN_SUCCESS ? info.phys_footprint : 0
+}
+
+// Exit as soon as the server that started us is gone or we grow too large, even while a capture
+// is stuck: otherwise stuck helpers outlive their servers and pile up until macOS runs out of memory.
+let parent = getppid()
+let watchdog = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+watchdog.schedule(deadline: .now() + 2, repeating: 2)
+watchdog.setEventHandler {
+    if getppid() != parent || footprint() > footprintLimit { exit(0) }
+}
+watchdog.resume()
+
 func reply(_ text: String) {
     FileHandle.standardOutput.write(text.data(using: .utf8)!)
 }
@@ -73,7 +99,11 @@ while let line = readLine() {
         do { answer = (try await capture(id), nil) } catch { answer = (nil, error.localizedDescription) }
         done.signal()
     }
-    done.wait()
+    if done.wait(timeout: .now() + captureTimeout) == .timedOut {
+        reply("err capture timed out\n")
+        fflush(stdout)
+        exit(1)
+    }
     if let image = answer.0, let data = pixels(image) {
         reply("ok \(image.width) \(image.height)\n")
         FileHandle.standardOutput.write(data)

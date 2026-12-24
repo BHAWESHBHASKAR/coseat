@@ -11,6 +11,9 @@ macOS, Windows and Linux (X11).
 > **Alpha.** See [PLAN.md](PLAN.md) for the roadmap and [what is not done](#honest-limits).
 > Do not rely on it for anything you can't undo.
 
+**New: the coseat app (macOS).** A menu-bar voice tutor built on this server: ask out loud, and
+Seat, its mascot, circles where to click and talks you through it. See [docs/app.md](docs/app.md).
+
 ## What it does differently
 - **Knows who did what.** It tells your input apart from the agent's, and from other agent
   sessions, and every result ends with "Since last step".
